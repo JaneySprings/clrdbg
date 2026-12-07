@@ -35,8 +35,9 @@ for ABI in $ABIS; do
     esac
     OUT=../../out/remote-target/android/$ABI
     mkdir -p "$OUT"
-    # libc++ is linked in: the app need not ship libc++_shared.so; liblog serves the trace
+    # libc++ is linked in: the app need not ship libc++_shared.so; liblog serves the trace. The segments are aligned
+    # for 16 KB pages, which devices from Android 15 on may have and which an NDK before r28 does not do by itself
     "$TOOLCHAIN/$TARGET$API-clang++" -std=c++17 -O1 -g -fPIC -shared -fvisibility=hidden -static-libstdc++ -I. $TRACE \
-        -o "$OUT/libremotecoreclrtarget.so" $SOURCES -llog
+        -Wl,-z,max-page-size=16384 -o "$OUT/libremotecoreclrtarget.so" $SOURCES -llog
     echo "built $(cd "$OUT" && pwd)/libremotecoreclrtarget.so"
 done
