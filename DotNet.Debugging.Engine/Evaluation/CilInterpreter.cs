@@ -774,7 +774,9 @@ internal class CilInterpreter {
         }
         if (value.CorValue != null)
             return value.CorValue;
-        if (value.Value == null)
+        // A string the expression wrote itself ('"abc".Length') is no primitive to box: once created in the debuggee
+        // it is a reference like any other
+        if (value.Value == null || value.Value is string)
             return await MaterializeForCallAsync(value, resolver, context, handles);
         // A host constant called through 'constrained.' (an enum member's ToString) is that type's value, not its underlying integer's
         if (constrainedType != null && constrainedType.RuntimeType != null)

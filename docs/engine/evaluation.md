@@ -202,7 +202,8 @@ expression compiler have it.
   `NewString`, primitives with `CreateValue` - except `nint`/`nuint`, which `ICorDebugEval` cannot
   create and which are built as the `IntPtr` struct instead -, by-ref arguments passed as their debuggee slot or a
   temporary copied back afterwards), the receiver boxed when it is a value type (honouring
-  `constrained.`), the declaring type's arguments taken from the receiver's exact type, and
+  `constrained.`) and created like an argument when it is a string the expression wrote itself
+  (`"abc".Length`), the declaring type's arguments taken from the receiver's exact type, and
   `FuncEvalRunner.CallFunctionAsync` runs it with `throwOnException`. A by-ref return becomes a
   location.
 

@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace DotNet.Debugging.Common.Extensions;
 
 public static class StringExtensions {
@@ -32,5 +34,31 @@ public static class StringExtensions {
     }
     public static string TrimPathEnd(this string path) {
         return path.TrimEnd(System.IO.Path.DirectorySeparatorChar);
+    }
+
+    public static List<string> SplitCommandLine(this string commandLine) {
+        var arguments = new List<string>();
+        var argument = new StringBuilder();
+        var isQuoted = false;
+        var isStarted = false;
+        foreach (var symbol in commandLine) {
+            if (symbol == '"') {
+                isQuoted = !isQuoted;
+                isStarted = true;
+                continue;
+            }
+            if (!char.IsWhiteSpace(symbol) || isQuoted) {
+                argument.Append(symbol);
+                isStarted = true;
+                continue;
+            }
+            if (isStarted)
+                arguments.Add(argument.ToString());
+            argument.Clear();
+            isStarted = false;
+        }
+        if (isStarted)
+            arguments.Add(argument.ToString());
+        return arguments;
     }
 }

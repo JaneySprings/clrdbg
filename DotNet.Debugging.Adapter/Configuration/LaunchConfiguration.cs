@@ -109,7 +109,7 @@ public class LaunchConfiguration : BaseConfiguration {
         if (!string.IsNullOrEmpty(LaunchProfile.workingDirectory))
             WorkingDirectory = LaunchProfile.workingDirectory.ToPlatformPath();
         if (!string.IsNullOrEmpty(LaunchProfile.CommandLineArgs))
-            Arguments = LaunchProfile.CommandLineArgs.Split(' ').ToList(); //TODO: update split
+            Arguments = LaunchProfile.CommandLineArgs.SplitCommandLine();
         if (LaunchProfile.EnvironmentVariables != null)
             EnvironmentVariables = LaunchProfile.EnvironmentVariables;
 

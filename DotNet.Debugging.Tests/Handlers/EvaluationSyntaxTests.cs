@@ -176,7 +176,23 @@ public class EvaluationSyntaxTests : BaseDebugTestFixture {
             ("string.Concat(title, count)", "\"hello42\""),
             ("title.Replace('l', 'L')", "\"heLLo\""),
             ("text.StartsWith(\"Hello\") && text.EndsWith(\"World\")", "true"),
-            ("\"\"\"<raw \"quoted\">\"\"\"", "\"<raw \\\"quoted\\\">\""));
+            ("\"\"\"<raw \"quoted\">\"\"\"", "\"<raw \\\"quoted\\\">\""),
+            // A string the expression writes itself as the receiver of a call
+            ("\"abc\".Length", "3"),
+            ("\"abc\".ToUpper()", "\"ABC\""),
+            ("(\"abc\" + \"d\").Length", "4"),
+            ("\"abc\"[1]", "98 'b'"),
+            ("\"abc\".Substring(1)", "\"bc\""),
+            ("\"a,b\".Split(',').Length", "2"),
+            ("\"abc\".Contains(\"b\")", "true"),
+            ("\"hello\".Equals(title)", "true"),
+            ("\"abc\".CompareTo(title)", "-1"),
+            ("\"abc\".Length.ToString()", "\"3\""),
+            ("\"abc\"?.Length", "3"),
+            ("(nobody?.Name ?? \"none\").Length", "4"),
+            ("$\"x{count}\".Length", "3"),
+            ("nameof(title).Length", "5"),
+            ("\"abc\".GetType().Name", "\"String\""));
     }
 
     [Test]
