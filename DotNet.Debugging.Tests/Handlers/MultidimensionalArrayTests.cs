@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -86,7 +86,7 @@ public class MultidimensionalArrayTests : BaseDebugTestFixture {
     public void SetsAnElementThroughItsDisplayName() {
         var threadId = LaunchToMarker("marker:stop");
         var data = GetLocalVariables(threadId).First(it => it.Name == "data [int[,]]");
-        var response = Host.SendRequestSync(new SetVariableRequest() {
+        var response = Host.SendRequestSync<SetVariableResponse>(new SetVariableArguments() {
             VariablesReference = data.VariablesReference,
             Name = "[1, 2] [int]",
             Value = "99",

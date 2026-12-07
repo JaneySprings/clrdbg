@@ -1,10 +1,10 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
-using DebugProtocol = Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
+using DebugProtocol = DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter;
 
 public partial class DebugSession {
-    protected override SetExceptionBreakpointsResponse HandleSetExceptionBreakpointsRequest(SetExceptionBreakpointsArguments arguments) {
+    private SetExceptionBreakpointsResponse HandleSetExceptionBreakpointsRequest(SetExceptionBreakpointsArguments arguments) {
         allExceptionsFilter.Reset();
         userUnhandledExceptionsFilter.Reset();
 

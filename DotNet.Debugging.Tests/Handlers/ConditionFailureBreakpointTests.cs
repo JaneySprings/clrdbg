@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -37,16 +37,16 @@ public class ConditionFailureBreakpointTests : BaseDebugTestFixture {
         ExpectFailedConditionStop(2, "marker:unresolved", "The breakpoint condition 'missingName' could not be evaluated: error CS0103: The name 'missingName' does not exist in the current context");
         ExpectFailedConditionStop(3, "marker:throws", "The breakpoint condition 'Checks.Fail()' could not be evaluated: System.InvalidOperationException was thrown");
 
-        var end = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var end = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(end.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:end")));
         Assert.That(end.Text, Is.Null);
     }
 
     private void ExpectFailedConditionStop(int breakpointId, string marker, string message) {
-        var output = WaitForEvent<OutputEvent>(it => it.Category == OutputEvent.CategoryValue.Console && it.Output.StartsWith("The breakpoint condition"));
+        var output = WaitForEvent<OutputEvent>(it => it.Category == OutputCategory.Console && it.Output.StartsWith("The breakpoint condition"));
         Assert.That(output.Output, Is.EqualTo($"{message} ({ProgramFilePath}:{GetMarkerLine(marker)}){Environment.NewLine}"));
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine(marker)));
         Assert.That(stopped.HitBreakpointIds, Is.EqualTo(new[] { breakpointId }));
         Assert.That(stopped.Text, Is.Null, "The stop carries no text of its own");

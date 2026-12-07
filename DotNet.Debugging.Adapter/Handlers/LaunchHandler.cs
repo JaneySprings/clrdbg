@@ -1,12 +1,12 @@
 using DotNet.Debugging.Adapter.Symbols;
 using DotNet.Debugging.Engine.Enums;
 using DotNet.Debugging.Engine.Logging;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter;
 
 public partial class DebugSession {
-    protected override LaunchResponse HandleLaunchRequest(LaunchArguments arguments) {
+    private LaunchResponse HandleLaunchRequest(LaunchArguments arguments) {
         return Invoke(() => {
             var configuration = new LaunchConfiguration(arguments.ConfigurationProperties);
             configuration.VerifyMissingProperties();
@@ -24,7 +24,10 @@ public partial class DebugSession {
 
             if (configuration.Console != ConsoleType.InternalConsole && debugAgent is LaunchDebugAgent launchDebugAgent) {
                 var request = launchDebugAgent.CreateRunInTerminalRequest(configuration.Console);
-                Protocol.SendClientRequest(request, (_, _) => { }, (_, error) => launchDebugAgent.TerminalLauncher?.Abort(error.Message));
+                Protocol.SendRequest(request, failure: error => launchDebugAgent.TerminalLauncher?.Abort(error.Message));
+            }
+            if (debugAgent is PipeTransportDebugAgent pipeTransportAgent) {
+                pipeTransportAgent.SetConfigurationArguments(arguments);
             }
 
             InvokeDebugger(() => {

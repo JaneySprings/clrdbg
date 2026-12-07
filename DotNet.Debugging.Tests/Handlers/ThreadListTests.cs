@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -58,8 +58,8 @@ public class ThreadListTests : BaseDebugTestFixture {
 
     // The OS names of unnamed threads differ per platform (Linux reports the process name), so the workers are told
     // apart by the frames they are parked in
-    private Dictionary<Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages.Thread, List<StackFrame>> GetThreadsWithStacks() {
-        var threads = Host.SendRequestSync(new ThreadsRequest()).Threads;
-        return threads.ToDictionary(it => it, it => Host.SendRequestSync(new StackTraceRequest() { ThreadId = it.Id }).StackFrames);
+    private Dictionary<DotNet.Debugging.Protocol.Models.Thread, List<StackFrame>> GetThreadsWithStacks() {
+        var threads = Host.SendRequestSync<ThreadsResponse>(new ThreadsArguments()).Threads;
+        return threads.ToDictionary(it => it, it => Host.SendRequestSync<StackTraceResponse>(new StackTraceArguments() { ThreadId = it.Id }).StackFrames);
     }
 }

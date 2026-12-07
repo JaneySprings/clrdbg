@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using DotNet.Debugging.Common.Extensions;
 using DotNet.Debugging.Engine;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter;
 

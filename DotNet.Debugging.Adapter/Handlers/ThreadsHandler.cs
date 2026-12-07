@@ -1,13 +1,13 @@
 using DotNet.Debugging.Adapter.Extensions;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter;
 
 public partial class DebugSession {
-    protected override ThreadsResponse HandleThreadsRequest(ThreadsArguments arguments) {
+    private ThreadsResponse HandleThreadsRequest(ThreadsArguments arguments) {
         return Invoke(() => {
             var threads = InvokeDebugger(() => session.GetThreads());
-            return new ThreadsResponse(threads.Select(it => it.ToThread()).ToList());
+            return new ThreadsResponse { Threads = threads.Select(it => it.ToThread()).ToList() };
         });
     }
 }

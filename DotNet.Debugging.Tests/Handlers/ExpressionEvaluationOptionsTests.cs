@@ -1,6 +1,7 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
-using Newtonsoft.Json.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using DotNet.Debugging.Protocol;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -66,8 +67,8 @@ public class ExpressionEvaluationOptionsTests : BaseDebugTestFixture {
         """;
     }
 
-    private static Dictionary<string, JToken> Options(object options) {
-        return new Dictionary<string, JToken> { ["expressionEvaluationOptions"] = JObject.FromObject(options) };
+    private static JsonObject Options(object options) {
+        return new JsonObject { ["expressionEvaluationOptions"] = JsonSerializer.SerializeToNode(options) };
     }
     private Dictionary<string, Variable> GetLocals(int threadId) {
         return GetLocalVariables(threadId).ToDictionary(it => it.Name.Split(' ')[0], it => it);
@@ -88,7 +89,7 @@ public class ExpressionEvaluationOptionsTests : BaseDebugTestFixture {
         var total = reader.First(it => it.Name == "Total [int]");
         Assert.That(total.Value, Is.Empty, "The property is listed without its value");
         Assert.That(total.PresentationHint?.Lazy, Is.True, "The client evaluates it on request");
-        Assert.That(total.PresentationHint?.Kind, Is.EqualTo(VariablePresentationHint.KindValue.Property));
+        Assert.That(total.PresentationHint?.Kind, Is.EqualTo(VariablePresentationKind.Property));
         Assert.That(total.EvaluateName, Is.EqualTo("reader.Total"));
         Assert.That(reader.First(it => it.Name == "Calls [int]").Value, Is.EqualTo("0"), "A field reads as usual, and no getter ran: 'Counted' did not count");
 

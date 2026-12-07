@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -24,7 +24,7 @@ public class SafePointEvaluationTests : BaseDebugTestFixture {
     public void EntryStopEvaluatesTest() {
         Launch(stopAtEntry: true);
         ConfigurationDone();
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Entry);
+        var stopped = WaitForStopped(StoppedReason.Entry);
 
         Assert.That(Evaluate("System.Environment.TickCount", stopped.ThreadId!.Value).Result, Is.Not.Empty);
     }

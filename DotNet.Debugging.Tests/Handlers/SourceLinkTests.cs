@@ -1,9 +1,9 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json.Nodes;
 using DotNet.Debugging.Adapter;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
-using Newtonsoft.Json.Linq;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -72,8 +72,8 @@ public class SourceLinkTests : BaseDebugTestFixture {
 
     [Test]
     public void MissingSourceIsServedOnRequestTest() {
-        var sourceLinkOptions = JObject.Parse("""{"*": {"enabled": true}}""");
-        var threadId = LaunchToMarker(properties: new Dictionary<string, JToken> { ["sourceLinkOptions"] = sourceLinkOptions });
+        var sourceLinkOptions = JsonNode.Parse("""{"*": {"enabled": true}}""");
+        var threadId = LaunchToMarker(properties: new JsonObject { ["sourceLinkOptions"] = sourceLinkOptions });
 
         // The mapped document does not exist, the frame refers to a source the client has to ask for
         var frame = GetTopStackFrame(threadId);
@@ -82,13 +82,13 @@ public class SourceLinkTests : BaseDebugTestFixture {
         Assert.That(frame.Line, Is.EqualTo(GetMarkerLine("marker:stop")));
         Assert.That(Volatile.Read(ref servedRequests), Is.Zero, "Nothing is downloaded until the client opens the document");
 
-        var source = Host.SendRequestSync(new SourceRequest() { Source = frame.Source, SourceReference = frame.Source.SourceReference!.Value });
+        var source = Host.SendRequestSync<SourceResponse>(new SourceArguments() { Source = frame.Source, SourceReference = frame.Source.SourceReference!.Value });
         Assert.That(source.Content, Is.EqualTo(CreateProgramFileContent()));
-        Host.SendRequestSync(new SourceRequest() { Source = frame.Source, SourceReference = frame.Source.SourceReference!.Value });
+        Host.SendRequestSync(new SourceArguments() { Source = frame.Source, SourceReference = frame.Source.SourceReference!.Value });
         Assert.That(Volatile.Read(ref servedRequests), Is.EqualTo(1), "The downloaded source is cached");
 
         // Breakpoints set in the served document bind through its document path and keep its reference
-        var breakpoints = Host.SendRequestSync(new SetBreakpointsRequest() {
+        var breakpoints = Host.SendRequestSync<SetBreakpointsResponse>(new SetBreakpointsArguments() {
             Source = new Source() { Name = frame.Source.Name, Path = frame.Source.Path, SourceReference = frame.Source.SourceReference },
             Breakpoints = new List<SourceBreakpoint> { new SourceBreakpoint() { Line = GetMarkerLine("marker:end") } },
         }).Breakpoints;
@@ -96,7 +96,7 @@ public class SourceLinkTests : BaseDebugTestFixture {
         Assert.That(breakpoints[0].Source?.SourceReference, Is.EqualTo(frame.Source.SourceReference));
 
         Continue(threadId);
-        var endStopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var endStopped = WaitForStopped(StoppedReason.Breakpoint);
         var endFrame = GetTopStackFrame(endStopped.ThreadId!.Value);
         Assert.That(endFrame.Line, Is.EqualTo(GetMarkerLine("marker:end")));
         Assert.That(endFrame.Source?.SourceReference, Is.EqualTo(frame.Source.SourceReference), "The same document keeps its reference across stops");
@@ -104,8 +104,8 @@ public class SourceLinkTests : BaseDebugTestFixture {
 
     [Test]
     public void DisabledSourceLinkKeepsThePlainPathTest() {
-        var sourceLinkOptions = JObject.Parse("""{"*": {"enabled": false}}""");
-        var threadId = LaunchToMarker(properties: new Dictionary<string, JToken> { ["sourceLinkOptions"] = sourceLinkOptions });
+        var sourceLinkOptions = JsonNode.Parse("""{"*": {"enabled": false}}""");
+        var threadId = LaunchToMarker(properties: new JsonObject { ["sourceLinkOptions"] = sourceLinkOptions });
 
         var frame = GetTopStackFrame(threadId);
         Assert.That(frame.Source?.Path?.Replace('\\', '/'), Is.EqualTo($"{MappedSourceRoot}/Program.cs"));

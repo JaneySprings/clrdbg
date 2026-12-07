@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -21,23 +21,23 @@ public class GotoTests : BaseDebugTestFixture {
         Launch();
         SetBreakpoints(GetMarkerLine("marker:start"), GetMarkerLine("marker:end"));
         ConfigurationDone();
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         var threadId = stopped.ThreadId!.Value;
 
-        var targets = Host.SendRequestSync(new GotoTargetsRequest() {
+        var targets = Host.SendRequestSync<GotoTargetsResponse>(new GotoTargetsArguments() {
             Source = new Source() { Path = ProgramFilePath },
             Line = GetMarkerLine("marker:target"),
         });
         Assert.That(targets.Targets, Has.Count.EqualTo(1));
         Assert.That(targets.Targets[0].Label, Is.EqualTo("Jump to cursor"));
 
-        Host.SendRequestSync(new GotoRequest() { ThreadId = threadId, TargetId = targets.Targets[0].Id });
-        var gotoStopped = WaitForStopped(StoppedEvent.ReasonValue.Goto);
+        Host.SendRequestSync(new GotoArguments() { ThreadId = threadId, TargetId = targets.Targets[0].Id });
+        var gotoStopped = WaitForStopped(StoppedReason.Goto);
         Assert.That(GetTopStackFrame(gotoStopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:target")));
 
         // The assignments before the target line were skipped
         Continue(threadId);
-        var endStopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var endStopped = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(Evaluate("value", endStopped.ThreadId!.Value).Result, Is.EqualTo("3"));
     }
 
@@ -46,14 +46,14 @@ public class GotoTests : BaseDebugTestFixture {
         Launch();
         SetBreakpoints(GetMarkerLine("marker:start"));
         ConfigurationDone();
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
 
-        var targets = Host.SendRequestSync(new GotoTargetsRequest() {
+        var targets = Host.SendRequestSync<GotoTargetsResponse>(new GotoTargetsArguments() {
             Source = new Source() { Path = ProgramFilePath },
             Line = 1000,
         });
         Assert.That(
-            () => Host.SendRequestSync(new GotoRequest() { ThreadId = stopped.ThreadId!.Value, TargetId = targets.Targets[0].Id }),
+            () => Host.SendRequestSync(new GotoArguments() { ThreadId = stopped.ThreadId!.Value, TargetId = targets.Targets[0].Id }),
             Throws.Exception,
             "Jumping to a location without executable code must fail");
     }

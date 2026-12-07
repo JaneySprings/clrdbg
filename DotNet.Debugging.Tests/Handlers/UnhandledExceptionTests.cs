@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -31,7 +31,7 @@ public class UnhandledExceptionTests : BaseDebugTestFixture {
     public void UserUnhandledThenUnhandledStopTest() {
         LaunchWithExceptionFilters("user-unhandled");
 
-        var first = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var first = WaitForStopped(StoppedReason.Exception);
         Assert.That(first.Text, Is.EqualTo($"An exception of type 'System.InvalidOperationException' occurred in {ProjectName}.dll but was not handled in user code"));
         Assert.That(GetExceptionInfo(first.ThreadId!.Value).BreakMode, Is.EqualTo(ExceptionBreakMode.UserUnhandled));
         var top = GetTopStackFrame(first.ThreadId!.Value);
@@ -39,7 +39,7 @@ public class UnhandledExceptionTests : BaseDebugTestFixture {
         Assert.That(top.Line, Is.EqualTo(GetMarkerLine("marker:throw")));
 
         Continue(first.ThreadId!.Value);
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var stopped = WaitForStopped(StoppedReason.Exception);
         Assert.That(stopped.Text, Is.EqualTo($"An unhandled exception of type 'System.InvalidOperationException' occurred in {ProjectName}.dll"),
             "The 'unhandled' stop names the user's module: the last rethrow happens in the core library's await machinery, which is hidden from stack traces");
         var info = GetExceptionInfo(stopped.ThreadId!.Value);

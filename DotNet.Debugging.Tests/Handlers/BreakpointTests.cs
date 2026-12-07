@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -22,7 +22,7 @@ public class BreakpointTests : BaseDebugTestFixture {
         var breakpoints = SetBreakpoints(GetMarkerLine("marker:loop"));
         ConfigurationDone();
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(stopped.HitBreakpointIds, Is.EquivalentTo(new[] { breakpoints[0].Id!.Value }));
 
         var frame = GetTopStackFrame(stopped.ThreadId!.Value);
@@ -61,8 +61,8 @@ public class BreakpointTests : BaseDebugTestFixture {
 
         WaitForEvent<BreakpointEvent>(it => it.Breakpoint.Verified);
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
-        var stackTrace = Host.SendRequestSync(new StackTraceRequest() { ThreadId = stopped.ThreadId!.Value });
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
+        var stackTrace = Host.SendRequestSync<StackTraceResponse>(new StackTraceArguments() { ThreadId = stopped.ThreadId!.Value });
         Assert.That(stackTrace.TotalFrames, Is.EqualTo(stackTrace.StackFrames.Count));
         var frame = stackTrace.StackFrames[0];
         Assert.That(frame.Name, Does.Match(@"^.+\.dll!.+\(string\[\] args\)$"));
@@ -71,7 +71,7 @@ public class BreakpointTests : BaseDebugTestFixture {
 
         Continue(stopped.ThreadId!.Value);
         var exitMessage = WaitForEvent<OutputEvent>(it => it.Output.Contains("has exited with code"));
-        Assert.That(exitMessage.Category, Is.EqualTo(OutputEvent.CategoryValue.Console));
+        Assert.That(exitMessage.Category, Is.EqualTo(OutputCategory.Console));
         Assert.That(exitMessage.Output.Trim(), Does.Match(@"^The program '.+' has exited with code 0 \(0x0\)\.$"));
         WaitForEvent<ExitedEvent>();
     }
@@ -85,7 +85,7 @@ public class BreakpointTests : BaseDebugTestFixture {
         });
         ConfigurationDone();
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         var result = Evaluate("i", stopped.ThreadId!.Value);
         Assert.That(result.Result, Is.EqualTo("3"));
     }
@@ -99,7 +99,7 @@ public class BreakpointTests : BaseDebugTestFixture {
         });
         ConfigurationDone();
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         var result = Evaluate("i", stopped.ThreadId!.Value);
         Assert.That(result.Result, Is.EqualTo("2"), "The third hit of the breakpoint happens at 'i == 2'");
     }
@@ -112,7 +112,7 @@ public class BreakpointTests : BaseDebugTestFixture {
             new SourceBreakpoint() { Line = GetMarkerLine("marker:end") });
         ConfigurationDone();
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:end")), "Logpoints must not stop the execution");
 
         var logpointOutputs = ReceivedEvents.OfType<OutputEvent>().Where(it => it.Output.StartsWith("[LogPoint]")).ToList();

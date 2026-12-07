@@ -1,5 +1,5 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
-using Newtonsoft.Json.Linq;
+using System.Text.Json.Nodes;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -86,7 +86,7 @@ public class StepFilteringTests : BaseDebugTestFixture {
     }
 
     private int StopAtMarker(string marker, bool enableStepFiltering = true, bool justMyCode = true) {
-        return LaunchToMarker(marker, justMyCode, new Dictionary<string, JToken> { ["enableStepFiltering"] = enableStepFiltering });
+        return LaunchToMarker(marker, justMyCode, new JsonObject { ["enableStepFiltering"] = enableStepFiltering });
     }
 
     [Test]

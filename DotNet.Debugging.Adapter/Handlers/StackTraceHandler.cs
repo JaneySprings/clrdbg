@@ -1,10 +1,10 @@
 using DotNet.Debugging.Adapter.Extensions;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter;
 
 public partial class DebugSession {
-    protected override StackTraceResponse HandleStackTraceRequest(StackTraceArguments arguments) {
+    private StackTraceResponse HandleStackTraceRequest(StackTraceArguments arguments) {
         return Invoke(() => {
             var frames = InvokeDebugger(() => session.GetStackFrames(arguments.ThreadId));
             var stackFrames = frames
@@ -13,7 +13,7 @@ public partial class DebugSession {
                 .Select(it => it.ToStackFrame(sourceLinkResolver, session))
                 .ToList();
 
-            return new StackTraceResponse(stackFrames) { TotalFrames = frames.Count };
+            return new StackTraceResponse { StackFrames = stackFrames, TotalFrames = frames.Count };
         });
     }
 }

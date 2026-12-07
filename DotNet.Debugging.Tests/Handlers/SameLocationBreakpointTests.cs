@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -46,12 +46,12 @@ public class SameLocationBreakpointTests : BaseDebugTestFixture {
         SetBreakpoints(new SourceBreakpoint() { Line = line }, new SourceBreakpoint() { Line = line, Column = 5 }, new SourceBreakpoint() { Line = GetMarkerLine("marker:end") });
         ConfigurationDone();
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Line, Is.EqualTo(line));
         Assert.That(stopped.HitBreakpointIds, Is.EqualTo(new[] { 1, 2 }), "Both breakpoints are reported for the one stop");
         Continue(stopped.ThreadId!.Value);
 
-        var next = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var next = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(next.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:end")), "The statement is stopped at once, however many breakpoints resolve to it");
     }
 
@@ -61,7 +61,7 @@ public class SameLocationBreakpointTests : BaseDebugTestFixture {
         Launch();
         var entry = GetMarkerLine("marker:entry");
         SetBreakpoints(entry, GetMarkerLine("marker:end"));
-        var functionBreakpoint = Host.SendRequestSync(new SetFunctionBreakpointsRequest() { Breakpoints = [new FunctionBreakpoint() { Name = "Adder.Plus" }] }).Breakpoints[0];
+        var functionBreakpoint = Host.SendRequestSync<SetFunctionBreakpointsResponse>(new SetFunctionBreakpointsArguments() { Breakpoints = [new FunctionBreakpoint() { Name = "Adder.Plus" }] }).Breakpoints[0];
         ConfigurationDone();
 
         // A function breakpoint is unbound until its module loads, then reported with the location it bound to
@@ -71,12 +71,12 @@ public class SameLocationBreakpointTests : BaseDebugTestFixture {
         Assert.That(bound.Breakpoint.Line, Is.EqualTo(entry));
         Assert.That(bound.Breakpoint.Source?.Path, Is.EqualTo(ProgramFilePath));
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Line, Is.EqualTo(entry));
         Assert.That(stopped.HitBreakpointIds, Has.Count.EqualTo(2), "Both the source and the function breakpoint are reported for the stop");
         Continue(stopped.ThreadId!.Value);
 
-        var next = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var next = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(next.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:end")));
     }
 
@@ -91,7 +91,7 @@ public class SameLocationBreakpointTests : BaseDebugTestFixture {
         Assert.That(bound.Breakpoint.Source?.Path, Is.EqualTo(ProgramFilePath));
         Assert.That(bound.Breakpoint.Line, Is.EqualTo(line));
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         var frame = GetTopStackFrame(stopped.ThreadId!.Value);
         Assert.That(frame.Source?.Path, Is.EqualTo(ProgramFilePath), "The equally named file in the other folder must not win");
         Assert.That(frame.Line, Is.EqualTo(line));

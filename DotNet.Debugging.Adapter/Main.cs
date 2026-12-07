@@ -7,7 +7,7 @@ public class Program {
     public const string ConnectionOption = "--connection=";
     public const string PauseForDebuggerOption = "--pauseAdapterForDebugger";
 
-    private static int Main(string[] args) {
+    private static async Task<int> Main(string[] args) {
         Directory.SetCurrentDirectory(AppContext.BaseDirectory);
         Localizer.Init();
 
@@ -21,7 +21,7 @@ public class Program {
         }
 
         var debugSession = new DebugSession(Console.OpenStandardInput(), Console.OpenStandardOutput());
-        debugSession.Start();
+        await debugSession.Protocol.RunAsync();
         return 0;
     }
 }

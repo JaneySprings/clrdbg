@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -94,13 +94,13 @@ public class MultiModuleDocumentTests : BaseDebugTestFixture {
 
         // The program's copy binds by its content; the breakpoint reports the library's document, the one it was set in
         WaitForEvent<BreakpointEvent>(it => it.Breakpoint.Verified && it.Breakpoint.Source?.Path == libraryCopyPath);
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         var frame = GetTopStackFrame(stopped.ThreadId!.Value);
         Assert.That(frame.Source?.Path, Is.EqualTo(libraryCopyPath));
         Assert.That(frame.Line, Is.EqualTo(line));
 
         Continue(stopped.ThreadId!.Value);
-        stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        stopped = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Source?.Path, Is.EqualTo(programCopyPath));
     }
 
@@ -113,21 +113,21 @@ public class MultiModuleDocumentTests : BaseDebugTestFixture {
         SetBreakpoint(sharedPath, line);
         ConfigurationDone();
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         var frame = GetTopStackFrame(stopped.ThreadId!.Value);
         Assert.That(frame.Name, Does.StartWith("Lib.dll!"));
         Assert.That(frame.Source?.Path, Is.EqualTo(sharedPath));
         Assert.That(frame.Line, Is.EqualTo(line));
 
         Continue(stopped.ThreadId!.Value);
-        stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        stopped = WaitForStopped(StoppedReason.Breakpoint);
         frame = GetTopStackFrame(stopped.ThreadId!.Value);
         Assert.That(frame.Name, Does.StartWith($"{nameof(MultiModuleDocumentTests)}.dll!"));
         Assert.That(frame.Source?.Path, Is.EqualTo(sharedPath));
     }
 
     private void SetBreakpoint(string filePath, int line) {
-        Host.SendRequestSync(new SetBreakpointsRequest() {
+        Host.SendRequestSync(new SetBreakpointsArguments() {
             Source = new Source() { Path = filePath },
             Breakpoints = new List<SourceBreakpoint> { new SourceBreakpoint() { Line = line } },
         });

@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -69,12 +69,12 @@ public class LocalsCornerTests : BaseDebugTestFixture {
         Assert.That(GetLocalVariables(threadId).Select(it => it.Name), Is.EqualTo(new[] { "this [Cases]", "count [int]", "before [int]" }));
         SetBreakpoints(GetMarkerLine("marker:async-loop"));
         Continue(threadId);
-        threadId = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint).ThreadId!.Value;
+        threadId = WaitForStopped(StoppedReason.Breakpoint).ThreadId!.Value;
         Assert.That(GetLocalVariables(threadId).Select(it => it.Name), Is.EqualTo(new[] { "this [Cases]", "count [int]", "before [int]", "i [int]" }));
         // The 'item' of Main's foreach is hoisted too, and out of scope once the loop is left
         SetBreakpoints(GetMarkerLine("marker:end"));
         Continue(threadId);
-        threadId = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint).ThreadId!.Value;
+        threadId = WaitForStopped(StoppedReason.Breakpoint).ThreadId!.Value;
         Assert.That(GetLocalVariables(threadId).Select(it => it.Name), Is.EqualTo(new[] { "args [string[]]", "cases [Cases]" }));
     }
 

@@ -1,10 +1,10 @@
 using DotNet.Debugging.Common.Logging;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter;
 
 public partial class DebugSession {
-    protected override DisconnectResponse HandleDisconnectRequest(DisconnectArguments arguments) {
+    private DisconnectResponse HandleDisconnectRequest(DisconnectArguments arguments) {
         try {
             if (debugAgent is LaunchDebugAgent or AttachDebugAgent or MobileDebugAgent) {
                 // Per the protocol, a launched debuggee is terminated by default while an attached one is left running

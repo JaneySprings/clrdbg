@@ -1,5 +1,6 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
-using Newtonsoft.Json.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -24,10 +25,10 @@ public class SourceFileMapTests : BaseDebugTestFixture {
         var movedPath = Path.Combine(movedDirectory, "Program.cs");
         File.Copy(ProgramFilePath, movedPath, true);
 
-        Launch(properties: new Dictionary<string, JToken> {
-            ["sourceFileMap"] = JToken.FromObject(new Dictionary<string, string> { [ProjectDirectory] = movedDirectory }),
+        Launch(properties: new JsonObject {
+            ["sourceFileMap"] = JsonSerializer.SerializeToNode(new Dictionary<string, string> { [ProjectDirectory] = movedDirectory }),
         });
-        Host.SendRequestSync(new SetBreakpointsRequest() {
+        Host.SendRequestSync(new SetBreakpointsArguments() {
             Source = new Source() { Path = movedPath },
             Breakpoints = new List<SourceBreakpoint> { new SourceBreakpoint() { Line = GetMarkerLine("marker:first") } },
         });
@@ -37,7 +38,7 @@ public class SourceFileMapTests : BaseDebugTestFixture {
         var bound = WaitForEvent<BreakpointEvent>(it => it.Breakpoint.Verified);
         Assert.That(bound.Breakpoint.Source?.Path, Is.EqualTo(movedPath));
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         var frame = GetTopStackFrame(stopped.ThreadId!.Value);
         Assert.That(frame.Line, Is.EqualTo(GetMarkerLine("marker:first")));
         Assert.That(frame.Source?.Path, Is.EqualTo(movedPath));
@@ -47,10 +48,10 @@ public class SourceFileMapTests : BaseDebugTestFixture {
     // in the way: the client's path matches the documents directly
     [Test]
     public void UnrelatedMapEntryKeepsLocalPathsBindingTest() {
-        Launch(properties: new Dictionary<string, JToken> {
-            ["sourceFileMap"] = JToken.FromObject(new Dictionary<string, string> { ["D:\\BuildServer\\Src"] = ProjectDirectory }),
+        Launch(properties: new JsonObject {
+            ["sourceFileMap"] = JsonSerializer.SerializeToNode(new Dictionary<string, string> { ["D:\\BuildServer\\Src"] = ProjectDirectory }),
         });
-        Host.SendRequestSync(new SetBreakpointsRequest() {
+        Host.SendRequestSync(new SetBreakpointsArguments() {
             Source = new Source() { Path = ProgramFilePath },
             Breakpoints = new List<SourceBreakpoint> { new SourceBreakpoint() { Line = GetMarkerLine("marker:first") } },
         });
@@ -59,7 +60,7 @@ public class SourceFileMapTests : BaseDebugTestFixture {
         var bound = WaitForEvent<BreakpointEvent>(it => it.Breakpoint.Verified);
         Assert.That(bound.Breakpoint.Source?.Path, Is.EqualTo(ProgramFilePath));
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         var frame = GetTopStackFrame(stopped.ThreadId!.Value);
         Assert.That(frame.Line, Is.EqualTo(GetMarkerLine("marker:first")));
         Assert.That(frame.Source?.Path, Is.EqualTo(ProgramFilePath));

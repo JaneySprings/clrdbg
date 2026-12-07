@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -27,8 +27,8 @@ public class AsyncStepOutAbandonTests : BaseDebugTestFixture {
         var threadId = LaunchToMarker("marker:workStart");
         SetBreakpoints(GetMarkerLine("marker:workStart"), GetMarkerLine("marker:insideWork"));
 
-        Host.SendRequestSync(new StepOutRequest() { ThreadId = threadId });
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        Host.SendRequestSync(new StepOutArguments() { ThreadId = threadId });
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:insideWork")), "The breakpoint inside the awaited work wins over the step out");
 
         Continue(stopped.ThreadId!.Value);

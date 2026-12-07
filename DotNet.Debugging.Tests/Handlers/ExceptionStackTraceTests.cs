@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -85,7 +85,7 @@ public class ExceptionStackTraceTests : BaseDebugTestFixture {
         // Every catch on the way is user code: the explicit handlers and the async state machines' own
         // catch blocks compiled into 'MoveNext', so there is no user-unhandled stop for this program
         var stops = CollectStopsUntilExit();
-        Assert.That(stops.Where(it => it.Reason == StoppedEvent.ReasonValue.Exception), Is.Empty,
+        Assert.That(stops.Where(it => it.Reason == StoppedReason.Exception), Is.Empty,
             $"An exception caught inside user code (including a state machine's catch) must not stop: {string.Join(" | ", stops.Select(it => it.Text))}");
     }
 }

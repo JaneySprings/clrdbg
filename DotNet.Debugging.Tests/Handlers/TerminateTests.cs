@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -24,7 +24,7 @@ public class TerminateTests : BaseDebugTestFixture {
         ConfigurationDone();
         WaitForFirstThread();
 
-        Host.SendRequestSync(new TerminateRequest());
+        Host.SendRequestSync(new TerminateArguments());
 
         // What the debuggee wrote before it died is still travelling through the pipe, so the silence
         // is required of a window that starts after that has landed
@@ -42,9 +42,9 @@ public class TerminateTests : BaseDebugTestFixture {
         SetBreakpoints(GetMarkerLine("marker:tick"));
         ConfigurationDone();
 
-        WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        WaitForStopped(StoppedReason.Breakpoint);
 
-        Host.SendRequestSync(new TerminateRequest());
+        Host.SendRequestSync(new TerminateArguments());
 
         debuggee.CountPrintedDuring(TimeSpan.FromMilliseconds(500));
 

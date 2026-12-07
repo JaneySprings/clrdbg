@@ -1,7 +1,7 @@
 using DotNet.Debugging.Adapter.Terminal;
 using DotNet.Debugging.Engine;
 using DotNet.Debugging.Engine.Enums;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter;
 
@@ -14,7 +14,7 @@ public class LaunchDebugAgent : BaseDebugAgent<LaunchConfiguration> {
         return debugger.LaunchAsync(Configuration.GetLaunchRequest());
     }
 
-    public RunInTerminalRequest CreateRunInTerminalRequest(ConsoleType console) {
+    public RunInTerminalArguments CreateRunInTerminalRequest(ConsoleType console) {
         if (TerminalLauncher != null)
             throw new InvalidOperationException("Already in use");
 

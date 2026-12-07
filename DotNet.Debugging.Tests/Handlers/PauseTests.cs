@@ -1,5 +1,5 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -17,12 +17,10 @@ public class PauseTests : BaseDebugTestFixture {
         """;
     }
 
-    /// <summary>
-    /// A pause that succeeds has to have stopped the program. This covers the moment right after
-    /// attaching, where ICorDebug reports the process as not running while the debuggee is plainly still
-    /// executing, and the stop was skipped and reported as done anyway. The refusal is transient, so a
-    /// client that wants the pause asks again - as this does.
-    /// </summary>
+    // A pause that succeeds has to have stopped the program. This covers the moment right after
+    // attaching, where ICorDebug reports the process as not running while the debuggee is plainly still
+    // executing, and the stop was skipped and reported as done anyway. The refusal is transient, so a
+    // client that wants the pause asks again - as this does.
     [Test]
     public void PauseImmediatelyAfterAttachStopsTheProgramTest() {
         using var debuggee = StartDebuggee();
@@ -45,16 +43,14 @@ public class PauseTests : BaseDebugTestFixture {
             "The debuggee kept printing after a pause the adapter reported as successful");
     }
 
-    /// <summary>
-    /// Pausing a program that is already stopped is refused rather than answered with a success that
-    /// stands for nothing. It leaves the stop it was asked to interrupt untouched.
-    /// </summary>
+    // Pausing a program that is already stopped is refused rather than answered with a success that
+    // stands for nothing. It leaves the stop it was asked to interrupt untouched.
     [Test]
     public void PauseWhileStoppedAtBreakpointIsRefusedTest() {
         var threadId = LaunchToMarker("marker:tick");
 
         var refusal = Assert.Throws<ProtocolException>(
-            () => Host.SendRequestSync(new PauseRequest() { ThreadId = threadId }));
+            () => Host.SendRequestSync(new PauseArguments() { ThreadId = threadId }));
         Assert.That(refusal!.Message, Does.Contain("not running"));
 
         // Still stopped where it was, and still able to carry on from there
@@ -62,18 +58,16 @@ public class PauseTests : BaseDebugTestFixture {
         Assert.That(frame.Line, Is.EqualTo(GetMarkerLine("marker:tick")));
 
         Continue(threadId);
-        WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        WaitForStopped(StoppedReason.Breakpoint);
     }
 
-    /// <summary>
-    /// Retries a pause for as long as the process reports itself unstoppable, which is what a client
-    /// that means to pause does with the refusal.
-    /// </summary>
+    // Retries a pause for as long as the process reports itself unstoppable, which is what a client
+    // that means to pause does with the refusal.
     private void PauseUntilAccepted(int threadId) {
         var deadline = DateTime.UtcNow.AddSeconds(5);
         while (true) {
             try {
-                Host.SendRequestSync(new PauseRequest() { ThreadId = threadId });
+                Host.SendRequestSync(new PauseArguments() { ThreadId = threadId });
                 return;
             }
             catch (ProtocolException) when (DateTime.UtcNow < deadline) {

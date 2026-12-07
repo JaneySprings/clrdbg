@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -45,13 +45,13 @@ public class ConditionalBreakpointSteppingTests : BaseDebugTestFixture {
     }
 
     private StoppedEvent StepOverAny(int threadId) {
-        Host.SendRequestSync(new NextRequest() { ThreadId = threadId });
+        Host.SendRequestSync(new NextArguments() { ThreadId = threadId });
         var next = WaitForEvent<DebugEvent>(it => it is StoppedEvent or TerminatedEvent);
         Assert.That(next, Is.InstanceOf<StoppedEvent>(), "The step was lost, the program ran to its end");
         return (StoppedEvent)next;
     }
     private void AssertStepStop(StoppedEvent stopped, int threadId, string marker) {
-        Assert.That(stopped.Reason, Is.EqualTo(StoppedEvent.ReasonValue.Step));
+        Assert.That(stopped.Reason, Is.EqualTo(StoppedReason.Step));
         Assert.That(stopped.ThreadId, Is.EqualTo(threadId), "The step must complete on the thread it was started on");
         Assert.That(GetTopStackFrame(threadId).Line, Is.EqualTo(GetMarkerLine(marker)));
     }
@@ -108,12 +108,12 @@ public class ConditionalBreakpointSteppingTests : BaseDebugTestFixture {
         var threadId = LaunchToMarker("marker:second");
         SetBreakpoints(new SourceBreakpoint() { Line = GetMarkerLine("marker:loop"), Condition = "count == 5" });
         var stopped = StepOverAny(threadId);
-        if (stopped.Reason == StoppedEvent.ReasonValue.Step) {
+        if (stopped.Reason == StoppedReason.Step) {
             AssertStepStop(stopped, threadId, "marker:third");
             Continue(threadId);
-            stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+            stopped = WaitForStopped(StoppedReason.Breakpoint);
         }
-        Assert.That(stopped.Reason, Is.EqualTo(StoppedEvent.ReasonValue.Breakpoint));
+        Assert.That(stopped.Reason, Is.EqualTo(StoppedReason.Breakpoint));
         Assert.That(stopped.ThreadId, Is.Not.EqualTo(threadId));
         Assert.That(Evaluate("count", stopped.ThreadId!.Value).Result, Is.EqualTo("5"));
     }

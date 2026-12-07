@@ -5,9 +5,8 @@ using DotNet.Debugging.Engine;
 using DotNet.Debugging.Engine.Enums;
 using DotNet.Debugging.Engine.Logging;
 using DotNet.Debugging.Engine.Models;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using Breakpoint = DotNet.Debugging.Engine.Models.Breakpoint;
-using LaunchRequest = DotNet.Debugging.Engine.Models.LaunchRequest;
 
 namespace DotNet.Debugging.Adapter;
 
@@ -40,16 +39,52 @@ public partial class DebugSession : Session {
         session.OnDebugMessage += TargetDebugMessage;
         session.OnBreakpointChanged += BreakpointStatusChanged;
         session.OnTerminalLaunchRequested += TerminalLaunchRequested;
+
+        Protocol.AddRequestHandler<InitializeArguments, InitializeResponse>(HandleInitializeRequest);
+        Protocol.AddRequestHandler<LaunchArguments, LaunchResponse>(HandleLaunchRequest);
+        Protocol.AddRequestHandler<AttachArguments, AttachResponse>(HandleAttachRequest);
+        Protocol.AddRequestHandler<ConfigurationDoneArguments, ConfigurationDoneResponse>(HandleConfigurationDoneRequest);
+        Protocol.AddRequestHandler<DisconnectArguments, DisconnectResponse>(HandleDisconnectRequest);
+        Protocol.AddRequestHandler<TerminateArguments, TerminateResponse>(HandleTerminateRequest);
+        Protocol.AddRequestHandler<SetBreakpointsArguments, SetBreakpointsResponse>(HandleSetBreakpointsRequest);
+        Protocol.AddRequestHandler<SetFunctionBreakpointsArguments, SetFunctionBreakpointsResponse>(HandleSetFunctionBreakpointsRequest);
+        Protocol.AddRequestHandler<SetExceptionBreakpointsArguments, SetExceptionBreakpointsResponse>(HandleSetExceptionBreakpointsRequest);
+        Protocol.AddRequestHandler<ContinueArguments, ContinueResponse>(HandleContinueRequest);
+        Protocol.AddRequestHandler<NextArguments, NextResponse>(HandleNextRequest);
+        Protocol.AddRequestHandler<StepInArguments, StepInResponse>(HandleStepInRequest);
+        Protocol.AddRequestHandler<StepOutArguments, StepOutResponse>(HandleStepOutRequest);
+        Protocol.AddRequestHandler<PauseArguments, PauseResponse>(HandlePauseRequest);
+        Protocol.AddRequestHandler<GotoTargetsArguments, GotoTargetsResponse>(HandleGotoTargetsRequest);
+        Protocol.AddRequestHandler<GotoArguments, GotoResponse>(HandleGotoRequest);
+        Protocol.AddRequestHandler<ThreadsArguments, ThreadsResponse>(HandleThreadsRequest);
+        Protocol.AddRequestHandler<StackTraceArguments, StackTraceResponse>(HandleStackTraceRequest);
+        Protocol.AddRequestHandler<ScopesArguments, ScopesResponse>(HandleScopesRequest);
+        Protocol.AddRequestHandler<VariablesArguments, VariablesResponse>(HandleVariablesRequest);
+        Protocol.AddRequestHandler<SetVariableArguments, SetVariableResponse>(HandleSetVariableRequest);
+        Protocol.AddRequestHandler<EvaluateArguments, EvaluateResponse>(HandleEvaluateRequest);
+        Protocol.AddRequestHandler<ExceptionInfoArguments, ExceptionInfoResponse>(HandleExceptionInfoRequest);
+        Protocol.AddRequestHandler<SourceArguments, SourceResponse>(HandleSourceRequest);
+        Protocol.AddRequestHandler<CompletionsArguments, CompletionsResponse>(HandleCompletionsRequest);
+        Protocol.OnRequestReceived(request => {
+            return debugAgent is PipeTransportDebugAgent pipeTransportAgent && pipeTransportAgent.TrySendRequest(request);
+        });
     }
 
-    protected override void OnEmergencyStopReceived() => debugAgent?.Dispose();
-    protected override bool OnTraceMessageReceived() => debugAgent?.Configuration.Logging.TraceResponse == true;
+    protected override void OnEmergencyStopReceived() {
+        debugAgent?.Dispose();
+    }
+    protected override bool OnTraceMessageReceived() {
+        if (debugAgent is PipeTransportDebugAgent)
+            return false;
+        return debugAgent?.Configuration.Logging.TraceResponse == true;
+    }
 
     private void TargetStopped(StopInfo stop) {
         ResetHandles();
         if (stop.FailedCondition != null)
             ReportFailedCondition(stop.FailedCondition);
-        Protocol.SendEvent(new StoppedEvent(stop.Reason.ToStoppedReason()) {
+        Protocol.SendEvent(new StoppedEvent {
+            Reason = stop.Reason.ToStoppedReason(),
             ThreadId = stop.ThreadId,
             AllThreadsStopped = true,
             HitBreakpointIds = stop.HitBreakpointIds,
@@ -73,23 +108,25 @@ public partial class DebugSession : Session {
             return;
         }
 
-        Protocol.SendEvent(new StoppedEvent(StoppedEvent.ReasonValue.Exception) {
+        Protocol.SendEvent(new StoppedEvent {
+            Reason = StoppedReason.Exception,
             Text = exception.ToDisplayMessage(),
             ThreadId = exception.ThreadId,
             AllThreadsStopped = true,
         });
     }
     private void TargetProcessStarted(int processId) {
-        Protocol.SendEvent(new ProcessEvent(debugAgent.Configuration.GetApplicationName()) {
+        Protocol.SendEvent(new ProcessEvent {
+            Name = debugAgent.Configuration.GetApplicationName(),
             SystemProcessId = processId,
-            StartMethod = debugAgent is AttachDebugAgent ? ProcessEvent.StartMethodValue.Attach : ProcessEvent.StartMethodValue.Launch,
+            StartMethod = debugAgent is AttachDebugAgent ? ProcessStartMethod.Attach : ProcessStartMethod.Launch,
         });
     }
     private void TargetExited(int? exitCode) {
         var applicationName = debugAgent.Configuration.GetApplicationName();
         if (exitCode.HasValue) {
-            OnDebugDataReceived($"The program '{applicationName}' has exited with code {exitCode} (0x{exitCode:x}).");
-            Protocol.SendEvent(new ExitedEvent(exitCode.Value));
+            OnDebugDataReceived(string.Format(Resources.MsgProgramExited, applicationName, exitCode));
+            Protocol.SendEvent(new ExitedEvent { ExitCode = exitCode.Value });
         }
         else {
             OnDebugDataReceived($"The program '{applicationName}' has exited.");
@@ -97,10 +134,10 @@ public partial class DebugSession : Session {
         Protocol.SendEvent(new TerminatedEvent());
     }
     private void TargetThreadStarted(int threadId) {
-        Protocol.SendEvent(new ThreadEvent(ThreadEvent.ReasonValue.Started, threadId));
+        Protocol.SendEvent(new ThreadEvent { Reason = ThreadEventReason.Started, ThreadId = threadId });
     }
     private void TargetThreadStopped(int threadId) {
-        Protocol.SendEvent(new ThreadEvent(ThreadEvent.ReasonValue.Exited, threadId));
+        Protocol.SendEvent(new ThreadEvent { Reason = ThreadEventReason.Exited, ThreadId = threadId });
     }
     private void SymbolsRequested(SymbolsRequest request) {
         if (symbolsResolver.HasSymbolServers)
@@ -111,15 +148,15 @@ public partial class DebugSession : Session {
         var justMyCode = debugAgent.Configuration.JustMyCode;
         if (debugAgent.Configuration.Logging.ModuleLoad)
             OnDebugDataReceived(module.ToLoadedAssemblyMessage(debugAgent.Configuration.GetApplicationName(), session.ProcessId, justMyCode));
-        Protocol.SendEvent(new ModuleEvent(ModuleEvent.ReasonValue.New, module.ToModule(justMyCode)));
+        Protocol.SendEvent(new ModuleEvent { Reason = ModuleEventReason.New, Module = module.ToModule(justMyCode) });
     }
     private void BreakpointStatusChanged(Breakpoint breakpoint) {
-        Protocol.SendEvent(new BreakpointEvent(BreakpointEvent.ReasonValue.Changed, breakpoint.ToBreakpoint(sourceLinkResolver, session)));
+        Protocol.SendEvent(new BreakpointEvent { Reason = BreakpointEventReason.Changed, Breakpoint = breakpoint.ToBreakpoint(sourceLinkResolver, session) });
     }
     private void TargetOutput(string output, bool isError) {
         // Print chunks directly, without trimming
-        var category = isError ? OutputEvent.CategoryValue.Stderr : OutputEvent.CategoryValue.Stdout;
-        Protocol.TrySendEvent(new OutputEvent(output) { Category = category });
+        var category = isError ? OutputCategory.Stderr : OutputCategory.Stdout;
+        Protocol.SendEvent(new OutputEvent { Category = category, Output = output });
     }
     private void TargetLogPoint(string message) {
         OnOutputDataReceived($"[LogPoint]: {message}");

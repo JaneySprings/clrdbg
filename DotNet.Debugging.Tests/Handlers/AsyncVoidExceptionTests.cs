@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -27,7 +27,7 @@ public class AsyncVoidExceptionTests : BaseDebugTestFixture {
     public void AsyncVoidThrowIsUserUnhandledTest() {
         LaunchWithExceptionFilters("user-unhandled");
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var stopped = WaitForStopped(StoppedReason.Exception);
         Assert.That(stopped.Text, Is.EqualTo($"An exception of type 'System.InvalidOperationException' occurred in {ProjectName}.dll but was not handled in user code"));
         Assert.That(GetExceptionInfo(stopped.ThreadId!.Value).BreakMode, Is.EqualTo(ExceptionBreakMode.UserUnhandled));
         var top = GetTopStackFrame(stopped.ThreadId!.Value);
@@ -36,7 +36,7 @@ public class AsyncVoidExceptionTests : BaseDebugTestFixture {
         Assert.That(GetLocalVariables(stopped.ThreadId!.Value).Select(it => it.Name), Has.Some.StartsWith("$exception"));
 
         Continue(stopped.ThreadId!.Value);
-        var unhandled = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var unhandled = WaitForStopped(StoppedReason.Exception);
         Assert.That(unhandled.Text, Does.StartWith("An unhandled exception of type 'System.InvalidOperationException'"));
         Assert.That(GetExceptionInfo(unhandled.ThreadId!.Value).BreakMode, Is.EqualTo(ExceptionBreakMode.Unhandled));
         var frames = GetStackFrames(unhandled.ThreadId!.Value);

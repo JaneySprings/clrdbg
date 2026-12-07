@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using DotNet.Debugging.Adapter.Extensions;
+using System.Text.Json;
 using DotNet.Debugging.Common.Extensions;
-using Newtonsoft.Json.Linq;
+using DotNet.Debugging.Protocol;
 
 namespace DotNet.Debugging.Adapter;
 
@@ -9,12 +9,14 @@ public class AttachConfiguration : BaseConfiguration {
     public int ProcessId { get; }
     public string? ProcessName { get; private set; }
 
-    public AttachConfiguration(Dictionary<string, JToken> properties) : base(properties) {
+    public AttachConfiguration(Dictionary<string, JsonElement> properties) : base(properties) {
         ProcessId = properties.TryGetValue("processId").ToValue<int>();
         ProcessName = properties.TryGetValue("processId").ToClass<string>();
     }
 
     public override IDebugAgent CreateDebugAgent(DebugSession debugSession) {
+        if (PipeTransport != null)
+            return new PipeTransportDebugAgent(this, debugSession);
         return new AttachDebugAgent(this, debugSession);
     }
     public override string GetApplicationName() {
@@ -34,9 +36,9 @@ public class AttachConfiguration : BaseConfiguration {
         ArgumentNullException.ThrowIfNullOrEmpty(ProcessName);
         var processes = Process.GetProcessesByName(ProcessName);
         if (processes == null || processes.Length == 0)
-            throw Session.GetProtocolException(Resources.MsgNoRunningProcesses);
+            throw new ProtocolException(Resources.MsgNoRunningProcesses);
         if (processes.Length > 1)
-            throw Session.GetProtocolException(Resources.MsgMultipleProcesses);
+            throw new ProtocolException(Resources.MsgMultipleProcesses);
 
         return processes[0].Id;
     }

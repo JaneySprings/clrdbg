@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -24,7 +24,7 @@ public class DebugOutputTests : BaseDebugTestFixture {
         ConfigurationDone();
 
         var debugOutput = WaitForEvent<OutputEvent>(it => it.Output.Contains("debug says hello"));
-        Assert.That(debugOutput.Category, Is.EqualTo(OutputEvent.CategoryValue.Console));
+        Assert.That(debugOutput.Category, Is.EqualTo(OutputCategory.Console));
         Assert.That(debugOutput.Output, Is.EqualTo("debug says hello" + Environment.NewLine));
     }
 
@@ -34,9 +34,9 @@ public class DebugOutputTests : BaseDebugTestFixture {
         ConfigurationDone();
 
         var traceOutput = WaitForEvent<OutputEvent>(it => it.Output.Contains("trace says hello"));
-        Assert.That(traceOutput.Category, Is.EqualTo(OutputEvent.CategoryValue.Console));
+        Assert.That(traceOutput.Category, Is.EqualTo(OutputCategory.Console));
         var logOutput = WaitForEvent<OutputEvent>(it => it.Output.Contains("logger says hello"));
-        Assert.That(logOutput.Category, Is.EqualTo(OutputEvent.CategoryValue.Console));
+        Assert.That(logOutput.Category, Is.EqualTo(OutputCategory.Console));
         WaitForEvent<TerminatedEvent>();
     }
 }

@@ -1,7 +1,7 @@
 using DotNet.Debugging.Adapter.Extensions;
 using DotNet.Debugging.Engine.Enums;
 using DotNet.Debugging.Engine.Models;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 using ExceptionFilterOptions = DotNet.Debugging.Adapter.ExceptionFilterOptions;
 
@@ -40,11 +40,11 @@ public class DebuggerExtensionsTests {
         Assert.That(displayName.ToVariableName(), Is.EqualTo(expected));
     }
 
-    [TestCase(StopReason.Breakpoint, StoppedEvent.ReasonValue.Breakpoint)]
-    [TestCase(StopReason.Step, StoppedEvent.ReasonValue.Step)]
-    [TestCase(StopReason.Pause, StoppedEvent.ReasonValue.Pause)]
-    [TestCase(StopReason.Entry, StoppedEvent.ReasonValue.Entry)]
-    public void ToStoppedReasonTest(StopReason reason, StoppedEvent.ReasonValue expected) {
+    [TestCase(StopReason.Breakpoint, StoppedReason.Breakpoint)]
+    [TestCase(StopReason.Step, StoppedReason.Step)]
+    [TestCase(StopReason.Pause, StoppedReason.Pause)]
+    [TestCase(StopReason.Entry, StoppedReason.Entry)]
+    public void ToStoppedReasonTest(StopReason reason, StoppedReason expected) {
         Assert.That(reason.ToStoppedReason(), Is.EqualTo(expected));
     }
 

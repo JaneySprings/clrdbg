@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -39,7 +39,7 @@ public class FunctionBreakpointTests : BaseDebugTestFixture {
     }
 
     private List<Breakpoint> SetFunctionBreakpoints(params string[] names) {
-        var response = Host.SendRequestSync(new SetFunctionBreakpointsRequest() {
+        var response = Host.SendRequestSync<SetFunctionBreakpointsResponse>(new SetFunctionBreakpointsArguments() {
             Breakpoints = names.Select(it => new FunctionBreakpoint() { Name = it }).ToList(),
         });
         return response.Breakpoints;
@@ -52,7 +52,7 @@ public class FunctionBreakpointTests : BaseDebugTestFixture {
         Assert.That(breakpoints[0].Verified, Is.False, "A function breakpoint cannot bind before the module loads");
         ConfigurationDone();
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         var frame = GetTopStackFrame(stopped.ThreadId!.Value);
         Assert.That(frame.Name, Does.Contain("Run"));
         Assert.That(frame.Line, Is.EqualTo(GetMarkerLine("marker:runHeader")), "The breakpoint binds at the method entry");
@@ -65,11 +65,11 @@ public class FunctionBreakpointTests : BaseDebugTestFixture {
         ConfigurationDone();
 
         // Both overloads are called once, the shared breakpoint stops at each call
-        var first = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var first = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(first.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:processInt")));
         Continue(first.ThreadId!.Value);
 
-        var second = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var second = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(second.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:processString")));
     }
 
@@ -79,7 +79,7 @@ public class FunctionBreakpointTests : BaseDebugTestFixture {
         SetFunctionBreakpoints("Worker.Process(string)");
         ConfigurationDone();
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:processString")),
             "Only the overload matching the parameter list stops");
 
@@ -94,7 +94,7 @@ public class FunctionBreakpointTests : BaseDebugTestFixture {
         SetFunctionBreakpoints("Worker.ProcessAsync");
         ConfigurationDone();
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:processAsync")));
         Continue(stopped.ThreadId!.Value);
         WaitForEvent<TerminatedEvent>();
@@ -106,7 +106,7 @@ public class FunctionBreakpointTests : BaseDebugTestFixture {
         SetFunctionBreakpoints("Worker.Process(int[])");
         ConfigurationDone();
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:processArray")));
         Continue(stopped.ThreadId!.Value);
         WaitForEvent<TerminatedEvent>();

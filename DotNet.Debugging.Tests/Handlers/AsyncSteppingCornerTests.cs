@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -90,11 +90,11 @@ public class AsyncSteppingCornerTests : BaseDebugTestFixture {
         Assert.That(frame.Line, Is.EqualTo(GetMarkerLine("marker:loopBody")));
 
         Continue(threadId);
-        var secondHit = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var secondHit = WaitForStopped(StoppedReason.Breakpoint);
         // The continuation may resume on another pool thread than the one that hit the breakpoint, the
         // evaluation has to run where the step stopped
-        Host.SendRequestSync(new NextRequest() { ThreadId = secondHit.ThreadId!.Value });
-        var secondStop = WaitForStopped(StoppedEvent.ReasonValue.Step);
+        Host.SendRequestSync(new NextArguments() { ThreadId = secondHit.ThreadId!.Value });
+        var secondStop = WaitForStopped(StoppedReason.Step);
         Assert.That(GetTopStackFrame(secondStop.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:loopBody")));
         Assert.That(Evaluate("i", secondStop.ThreadId!.Value).Result, Is.EqualTo("1"), "The second step happened in the second iteration");
     }
@@ -104,8 +104,8 @@ public class AsyncSteppingCornerTests : BaseDebugTestFixture {
     [Test]
     public void StepOutOfNestedAsyncMethodsTest() {
         var threadId = LaunchToMarker("marker:innerReturn");
-        Host.SendRequestSync(new StepOutRequest() { ThreadId = threadId });
-        var outerStop = WaitForStopped(StoppedEvent.ReasonValue.Step);
+        Host.SendRequestSync(new StepOutArguments() { ThreadId = threadId });
+        var outerStop = WaitForStopped(StoppedReason.Step);
         var outerFrame = GetTopStackFrame(outerStop.ThreadId!.Value);
         Assert.That(outerFrame.Name, Does.Contain("OuterAsync"));
         Assert.That(outerFrame.Line, Is.EqualTo(GetMarkerLine("marker:insideOuter")));
@@ -165,11 +165,11 @@ public class AsyncSteppingCornerTests : BaseDebugTestFixture {
         SetBreakpoints(GetMarkerLine("marker:faultingAwait"));
         SetExceptionBreakpoints(new[] { "all" }, ("all", null));
         ConfigurationDone();
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
 
-        Host.SendRequestSync(new NextRequest() { ThreadId = stopped.ThreadId!.Value });
+        Host.SendRequestSync(new NextArguments() { ThreadId = stopped.ThreadId!.Value });
         var next = WaitForStopped();
-        Assert.That(next.Reason, Is.EqualTo(StoppedEvent.ReasonValue.Exception), "The throw inside the awaited task stops before the step completes");
+        Assert.That(next.Reason, Is.EqualTo(StoppedReason.Exception), "The throw inside the awaited task stops before the step completes");
 
         Continue(next.ThreadId!.Value);
         CollectStopsUntilExit();
@@ -185,11 +185,11 @@ public class AsyncSteppingCornerTests : BaseDebugTestFixture {
             Condition = "id == 2",
         });
         ConfigurationDone();
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(Evaluate("id", stopped.ThreadId!.Value).Result, Is.EqualTo("2"));
 
-        Host.SendRequestSync(new NextRequest() { ThreadId = stopped.ThreadId!.Value });
-        var stepStop = WaitForStopped(StoppedEvent.ReasonValue.Step);
+        Host.SendRequestSync(new NextArguments() { ThreadId = stopped.ThreadId!.Value });
+        var stepStop = WaitForStopped(StoppedReason.Step);
         Assert.That(GetTopStackFrame(stepStop.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:workerReturn")));
         Assert.That(Evaluate("start", stepStop.ThreadId!.Value).Result, Is.EqualTo("2"), "The step stayed with the invocation it was started in");
     }

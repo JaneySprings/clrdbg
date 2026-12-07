@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -40,7 +40,7 @@ public class AsyncRecursionSteppingTests : BaseDebugTestFixture {
     public void StepOverRecursiveAwaitInInnerActivationTest() {
         var threadId = LaunchToMarker("marker:recurse");
         Continue(threadId);
-        var second = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var second = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(Evaluate("n", second.ThreadId!.Value).Result, Is.EqualTo("2"));
 
         SetBreakpoints(Array.Empty<int>());

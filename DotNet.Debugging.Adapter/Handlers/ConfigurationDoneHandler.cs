@@ -1,9 +1,9 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter;
 
 public partial class DebugSession {
-    protected override ConfigurationDoneResponse HandleConfigurationDoneRequest(ConfigurationDoneArguments arguments) {
+    private ConfigurationDoneResponse HandleConfigurationDoneRequest(ConfigurationDoneArguments arguments) {
         return Invoke(() => {
             ArgumentNullException.ThrowIfNull(debugAgent, nameof(debugAgent));
             // The client has sent its breakpoints, the debuggee can be started now

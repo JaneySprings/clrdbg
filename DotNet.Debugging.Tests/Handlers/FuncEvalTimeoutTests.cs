@@ -1,6 +1,6 @@
 using System.Diagnostics;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -45,7 +45,7 @@ public class FuncEvalTimeoutTests : BaseDebugTestFixture {
 
         var blocking = members.First(it => it.Name.StartsWith("Blocking"));
         Assert.That(blocking.Value, Is.EqualTo("Evaluation timed out"));
-        Assert.That(blocking.PresentationHint?.Attributes, Is.EqualTo(VariablePresentationHint.AttributesValue.FailedEvaluation));
+        Assert.That(blocking.PresentationHint?.Attributes, Is.EqualTo(new[] { VariablePresentationAttribute.FailedEvaluation }));
         Assert.That(members.First(it => it.Name.StartsWith("Fast")).Value, Is.EqualTo("1"), "The listing goes on after the aborted getter");
         Assert.That(stopwatch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(30)), "The abort bounds the wait");
         Assert.That(Evaluate("slow.Fast + 1", threadId).Result, Is.EqualTo("2"), "The session answers requests after the abort");
@@ -68,7 +68,7 @@ public class FuncEvalTimeoutTests : BaseDebugTestFixture {
         var bad = members.First(it => it.Name.StartsWith("Bad"));
         Assert.That(bad.Value, Is.EqualTo("Evaluation threw System.InvalidOperationException"));
         Assert.That(bad.VariablesReference, Is.EqualTo(0), "A failed read has nothing to expand");
-        Assert.That(bad.PresentationHint?.Attributes, Is.EqualTo(VariablePresentationHint.AttributesValue.FailedEvaluation));
+        Assert.That(bad.PresentationHint?.Attributes, Is.EqualTo(new[] { VariablePresentationAttribute.FailedEvaluation }));
         Assert.That(members.First(it => it.Name.StartsWith("Good")).Value, Is.EqualTo("5"));
     }
 }

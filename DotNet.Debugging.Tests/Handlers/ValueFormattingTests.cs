@@ -1,5 +1,5 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -135,7 +135,7 @@ public class ValueFormattingTests : BaseDebugTestFixture {
         var staticGroup = GetVariables(holder.VariablesReference).First(it => it.Name == "Static members");
         Assert.That(GetVariables(staticGroup.VariablesReference).First(it => it.Name == "Limit [int]").Value, Is.EqualTo("10"));
 
-        var error = Assert.Throws<ProtocolException>(() => Host.SendRequestSync(new SetVariableRequest() {
+        var error = Assert.Throws<ProtocolException>(() => Host.SendRequestSync(new SetVariableArguments() {
             VariablesReference = staticGroup.VariablesReference,
             Name = "Limit [int]",
             Value = "11",

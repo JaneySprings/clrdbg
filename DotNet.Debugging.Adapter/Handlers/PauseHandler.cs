@@ -1,9 +1,9 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter;
 
 public partial class DebugSession {
-    protected override PauseResponse HandlePauseRequest(PauseArguments arguments) {
+    private PauseResponse HandlePauseRequest(PauseArguments arguments) {
         return Invoke(() => {
             InvokeDebugger(() => session.Pause(arguments.ThreadId));
             return new PauseResponse();

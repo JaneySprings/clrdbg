@@ -1,7 +1,7 @@
 using DotNet.Debugging.Common.Interop;
 using DotNet.Debugging.Common.Logging;
 using DotNet.Debugging.Engine;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol;
+using DotNet.Debugging.Protocol;
 
 namespace DotNet.Debugging.Adapter;
 
@@ -15,7 +15,7 @@ public abstract class BaseDebugAgent<TConfiguration> : IDebugAgent where TConfig
     protected CurrentClassLogger Logger { get; }
     protected List<Action> Disposables { get; }
 
-    protected DebugProtocolClient Protocol => session.Protocol;
+    protected ProtocolEndpoint Protocol => session.Protocol;
     protected IProcessLogger ProcessLogger => session;
 
     public TConfiguration Configuration { get; }

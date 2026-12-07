@@ -1,10 +1,10 @@
 using DotNet.Debugging.Engine.Enums;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter;
 
 public partial class DebugSession {
-    protected override StepInResponse HandleStepInRequest(StepInArguments arguments) {
+    private StepInResponse HandleStepInRequest(StepInArguments arguments) {
         return Invoke(() => {
             InvokeDebugger(() => session.StepAsync(arguments.ThreadId, StepKind.Into));
             return new StepInResponse();

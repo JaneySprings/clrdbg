@@ -1,12 +1,12 @@
 using DotNet.Debugging.Adapter.Extensions;
 using DotNet.Debugging.Engine.Models;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol;
+using DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter;
 
 public partial class DebugSession {
-    protected override SetBreakpointsResponse HandleSetBreakpointsRequest(SetBreakpointsArguments arguments) {
+    private SetBreakpointsResponse HandleSetBreakpointsRequest(SetBreakpointsArguments arguments) {
         return Invoke(() => {
             var sourcePath = arguments.Source?.Path;
             if (string.IsNullOrEmpty(sourcePath))
@@ -20,7 +20,7 @@ public partial class DebugSession {
             }).ToList();
 
             var breakpoints = InvokeDebugger(() => session.SetBreakpoints(sourcePath, requests));
-            return new SetBreakpointsResponse(breakpoints.Select(it => it.ToBreakpoint(sourceLinkResolver, session)).ToList());
+            return new SetBreakpointsResponse { Breakpoints = breakpoints.Select(it => it.ToBreakpoint(sourceLinkResolver, session)).ToList() };
         });
     }
 

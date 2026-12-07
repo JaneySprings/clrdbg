@@ -1,5 +1,5 @@
-using DotNet.Debugging.Adapter.Extensions;
-using Newtonsoft.Json.Linq;
+using System.Text.Json;
+using DotNet.Debugging.Protocol;
 
 namespace DotNet.Debugging.Adapter;
 
@@ -12,11 +12,13 @@ public abstract class BaseConfiguration {
     public ExpressionEvaluationOptions ExpressionEvaluationOptions { get; }
     public SymbolOptions SymbolOptions { get; }
     public LoggingOptions Logging { get; }
+    public PipeTransportOptions? PipeTransport { get; }
 
-    protected BaseConfiguration(Dictionary<string, JToken> properties) {
+    protected BaseConfiguration(Dictionary<string, JsonElement> properties) {
         JustMyCode = properties.TryGetValue("justMyCode").ToValue<bool>(true);
         RequireExactSource = properties.TryGetValue("requireExactSource").ToValue<bool>(true);
         EnableStepFiltering = properties.TryGetValue("enableStepFiltering").ToValue<bool>(true);
+        PipeTransport = properties.TryGetValue("pipeTransport").ToClass<PipeTransportOptions>();
         Logging = properties.TryGetValue("logging").ToClass<LoggingOptions>() ?? new LoggingOptions();
         SymbolOptions = properties.TryGetValue("symbolOptions").ToClass<SymbolOptions>() ?? new SymbolOptions();
         ExpressionEvaluationOptions = properties.TryGetValue("expressionEvaluationOptions").ToClass<ExpressionEvaluationOptions>() ?? new ExpressionEvaluationOptions();

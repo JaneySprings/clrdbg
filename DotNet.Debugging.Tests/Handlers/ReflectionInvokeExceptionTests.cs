@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -33,7 +33,7 @@ public class ReflectionInvokeExceptionTests : BaseDebugTestFixture {
     public void ExceptionCaughtByTheInvokerIsUserUnhandledInTheUserModuleTest() {
         LaunchWithExceptionFilters("user-unhandled");
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var stopped = WaitForStopped(StoppedReason.Exception);
         Assert.That(stopped.Text, Is.EqualTo($"An exception of type 'System.InvalidOperationException' occurred in {ProjectName}.dll but was not handled in user code"),
             "The raise the runtime repeats beyond the native invoke frame does not move the blame to the core library");
 
@@ -54,13 +54,13 @@ public class ReflectionInvokeExceptionTests : BaseDebugTestFixture {
     public void FirstChanceStopsNameTheModuleOfEachRaiseTest() {
         LaunchWithExceptionFilters("all");
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var stopped = WaitForStopped(StoppedReason.Exception);
         Assert.That(stopped.Text, Is.EqualTo($"Exception thrown: 'System.InvalidOperationException' in {ProjectName}.dll"));
         Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:throw")));
         Continue(stopped.ThreadId!.Value);
 
         // The wrapper is a raise of its own, made by the core library: the kept module of the first raise does not leak into it
-        var texts = new List<string>();
+        var texts = new List<string?>();
         CollectStopsUntilExit(it => texts.Add(it.Text));
         Assert.That(texts, Has.Some.EqualTo("Exception thrown: 'System.Reflection.TargetInvocationException' in System.Private.CoreLib.dll"));
         Assert.That(texts, Has.None.Contains($"'System.Reflection.TargetInvocationException' in {ProjectName}.dll"));

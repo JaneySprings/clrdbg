@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -60,7 +60,7 @@ public class ExceptionAcrossNativeFrameTests : BaseDebugTestFixture {
     public void ExceptionRaisedAgainBeyondANativeFrameIsUserUnhandledInTheUserModuleTest() {
         LaunchWithExceptionFilters("user-unhandled");
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var stopped = WaitForStopped(StoppedReason.Exception);
         Assert.That(stopped.Text, Is.EqualTo($"An exception of type 'System.InvalidOperationException' occurred in {ProjectName}.dll but was not handled in user code"),
             "The raise repeated in the core library continues the one made in user code");
 
@@ -79,7 +79,7 @@ public class ExceptionAcrossNativeFrameTests : BaseDebugTestFixture {
     public void EachStopNamesTheModuleOfItsRaiseTest() {
         LaunchWithExceptionFilters("all");
 
-        var texts = new List<string>();
+        var texts = new List<string?>();
         CollectStopsUntilExit(it => texts.Add(it.Text));
 
         var userRaise = $"Exception thrown: 'System.InvalidOperationException' in {ProjectName}.dll";

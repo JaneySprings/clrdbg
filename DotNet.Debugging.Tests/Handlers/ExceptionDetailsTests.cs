@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -62,7 +62,7 @@ public class ExceptionDetailsTests : BaseDebugTestFixture {
     public void ThrowHelperAttributionTest() {
         LaunchWithExceptionFilters("all");
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var stopped = WaitForStopped(StoppedReason.Exception);
         Assert.That(stopped.Text, Is.EqualTo($"Exception thrown: 'System.DivideByZeroException' in {ProjectName}.dll"));
 
         var details = GetExceptionInfo(stopped.ThreadId!.Value).Details;
@@ -76,17 +76,17 @@ public class ExceptionDetailsTests : BaseDebugTestFixture {
         LaunchWithExceptionFilters("all");
 
         // The divide fault, the innermost throw, the middle wrapper - then the outermost wrapper
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var stopped = WaitForStopped(StoppedReason.Exception);
         Continue(stopped.ThreadId!.Value);
-        stopped = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        stopped = WaitForStopped(StoppedReason.Exception);
         var innermostStop = GetExceptionInfo(stopped.ThreadId!.Value);
         Assert.That(innermostStop.ExceptionId, Is.EqualTo("System.ArgumentOutOfRangeException"));
         Assert.That(innermostStop.Details?.InnerException, Is.Null.Or.Empty, "An exception without an inner one sends no 'innerException'");
         Continue(stopped.ThreadId!.Value);
-        stopped = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        stopped = WaitForStopped(StoppedReason.Exception);
         Continue(stopped.ThreadId!.Value);
 
-        stopped = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        stopped = WaitForStopped(StoppedReason.Exception);
         var wrapperInfo = GetExceptionInfo(stopped.ThreadId!.Value);
         Assert.That(wrapperInfo.ExceptionId, Is.EqualTo("System.InvalidOperationException"));
         Assert.That(wrapperInfo.Description, Is.EqualTo($"Exception thrown: 'System.InvalidOperationException' in {ProjectName}.dll: 'failed to open document'\nInner exception: System.FormatException: bad header"),
@@ -112,7 +112,7 @@ public class ExceptionDetailsTests : BaseDebugTestFixture {
         StoppedEvent stopped;
         ExceptionInfoResponse info;
         while (true) {
-            stopped = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+            stopped = WaitForStopped(StoppedReason.Exception);
             info = GetExceptionInfo(stopped.ThreadId!.Value);
             if (info.ExceptionId == "System.AggregateException")
                 break;

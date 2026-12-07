@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -83,7 +83,7 @@ public class SkippedStopTests : BaseDebugTestFixture {
         Launch();
         SetBreakpoints(markers.Select(GetMarkerLine).ToArray());
         ConfigurationDone();
-        return WaitForStopped(StoppedEvent.ReasonValue.Breakpoint).ThreadId!.Value;
+        return WaitForStopped(StoppedReason.Breakpoint).ThreadId!.Value;
     }
     private Variable GetLocal(int threadId, string name) {
         return GetLocalVariables(threadId).First(it => it.Name == name);
@@ -93,11 +93,11 @@ public class SkippedStopTests : BaseDebugTestFixture {
     private void ExpectSkippedBreakpoint(string marker) {
         var expected = $"The breakpoint was skipped: it was hit during a function evaluation ({ProgramFilePath}:{GetMarkerLine(marker)}){Environment.NewLine}";
         var output = WaitForEvent<OutputEvent>(it => it.Output == expected);
-        Assert.That(output.Category, Is.EqualTo(OutputEvent.CategoryValue.Console));
+        Assert.That(output.Category, Is.EqualTo(OutputCategory.Console));
     }
     private void ExpectBreakpointStop(int threadId, string marker) {
         Continue(threadId);
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine(marker)), "The breakpoint is live outside evaluations");
     }
 
@@ -109,7 +109,7 @@ public class SkippedStopTests : BaseDebugTestFixture {
         Assert.That(GetLocal(threadId, "holder [Holder]").Value, Is.EqualTo("1 columns"), "The display ran through the Debugger.Break()");
 
         var log = WaitForEvent<OutputEvent>(it => it.Output.StartsWith("Ensure"));
-        Assert.That(log.Category, Is.EqualTo(OutputEvent.CategoryValue.Console), "Debugger.Log reaches the console whatever runs the code");
+        Assert.That(log.Category, Is.EqualTo(OutputCategory.Console), "Debugger.Log reaches the console whatever runs the code");
         ExpectSkippedBreakpoint("marker:break");
 
         Continue(threadId);
@@ -121,7 +121,7 @@ public class SkippedStopTests : BaseDebugTestFixture {
     public void DebuggerBreakStopsWhenNothingEvaluatesTest() {
         var threadId = LaunchToStop("marker:stop");
         Continue(threadId);
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Pause);
+        var stopped = WaitForStopped(StoppedReason.Pause);
         Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:break")));
     }
 
@@ -177,7 +177,7 @@ public class SkippedStopTests : BaseDebugTestFixture {
         ConfigurationDone();
 
         ExpectSkippedBreakpoint("marker:getter");
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:stop")), "The condition held, its own breakpoint stops");
     }
 }

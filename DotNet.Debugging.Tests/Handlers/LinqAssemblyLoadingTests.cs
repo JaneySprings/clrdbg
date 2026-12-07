@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -35,7 +35,7 @@ public class LinqAssemblyLoadingTests : BaseDebugTestFixture {
     [Test]
     public void UnknownMemberIsStillReportedTest() {
         var threadId = LaunchToMarker();
-        var error = Assert.Throws<Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.ProtocolException>(() => Evaluate("strings.Missing(x => x)", threadId));
+        var error = Assert.Throws<DotNet.Debugging.Protocol.ProtocolException>(() => Evaluate("strings.Missing(x => x)", threadId));
         Assert.That(error!.Message, Does.Contain("does not contain a definition for 'Missing'"));
     }
 }

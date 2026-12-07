@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -173,7 +173,7 @@ public class HiddenRegionSteppingTests : BaseDebugTestFixture {
         // The third Dispose call is the inner resource of the nested pair (after 'single' and 'braced')
         SetBreakpoints(new SourceBreakpoint() { Line = GetMarkerLine("marker:dispose"), HitCondition = "3" });
         ConfigurationDone();
-        var threadId = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint).ThreadId!.Value;
+        var threadId = WaitForStopped(StoppedReason.Breakpoint).ThreadId!.Value;
         Assert.That(Evaluate("Id", threadId).Result, Is.EqualTo("4"));
 
         var frame = StepOut(threadId);

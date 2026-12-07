@@ -1,11 +1,11 @@
 using DotNet.Debugging.Adapter.Symbols;
 using DotNet.Debugging.Engine.Logging;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter;
 
 public partial class DebugSession {
-    protected override AttachResponse HandleAttachRequest(AttachArguments arguments) {
+    private AttachResponse HandleAttachRequest(AttachArguments arguments) {
         return Invoke(() => {
             var configuration = new AttachConfiguration(arguments.ConfigurationProperties);
             configuration.VerifyMissingProperties();
@@ -18,6 +18,9 @@ public partial class DebugSession {
             sourceLinkResolver = new SourceLinkResolver(configuration.SourceLinkOptions);
             symbolsResolver = new SymbolsResolver(configuration.SymbolOptions);
             debugAgent = configuration.CreateDebugAgent(this);
+
+            if (debugAgent is PipeTransportDebugAgent pipeTransportAgent)
+                pipeTransportAgent.SetConfigurationArguments(arguments);
 
             InvokeDebugger(() => {
                 session.JustMyCode = configuration.JustMyCode;

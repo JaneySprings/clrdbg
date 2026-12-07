@@ -1,25 +1,15 @@
 using DotNet.Debugging.Adapter.Symbols;
-using DotNet.Debugging.Common.Logging;
 using DotNet.Debugging.Engine;
 using DotNet.Debugging.Engine.Enums;
 using DotNet.Debugging.Engine.Models;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol;
+using DotNet.Debugging.Protocol.Models;
 using Breakpoint = DotNet.Debugging.Engine.Models.Breakpoint;
-using DebugProtocol = Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DebugProtocol = DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter.Extensions;
 
 public static class ServerExtensions {
-    public static void TrySendEvent(this DebugProtocolClient protocol, DebugEvent ev) {
-        try {
-            protocol.SendEvent(ev);
-        }
-        catch (Exception ex) {
-            CurrentSessionLogger.Error($"[Handled] {ex.ToString()}");
-        }
-    }
-
     public static DebugProtocol.SetVariableResponse ToSetVariableResponse(this DebugProtocol.Variable variable) {
         return new DebugProtocol.SetVariableResponse {
             Value = variable.Value,
@@ -57,12 +47,13 @@ public static class ServerExtensions {
             description += string.Format(Resources.MsgExceptionInner, inner.TypeName, inner.Message);
             details.InnerException = new List<DebugProtocol.ExceptionDetails> { CreateExceptionDetails(inner.TypeName, inner.Message, inner.StackTrace) };
         }
-        return new DebugProtocol.ExceptionInfoResponse(exception.TypeName, exception.Kind.ToBreakMode()) {
+        return new DebugProtocol.ExceptionInfoResponse {
+            ExceptionId = exception.TypeName,
+            BreakMode = exception.Kind.ToBreakMode(),
             Description = description,
             Details = details,
         };
     }
-    // The library pre-populates 'innerException' with an empty list, it is sent only when there is one
     private static DebugProtocol.ExceptionDetails CreateExceptionDetails(string typeName, string message, string? stackTrace) {
         return new DebugProtocol.ExceptionDetails {
             Message = message,
@@ -70,7 +61,6 @@ public static class ServerExtensions {
             FullTypeName = typeName,
             EvaluateName = "$exception",
             StackTrace = stackTrace,
-            InnerException = null,
         };
     }
     public static DebugProtocol.ExceptionBreakMode ToBreakMode(this ExceptionStopKind kind) {
@@ -90,12 +80,9 @@ public static class ServerExtensions {
     }
     public static DebugProtocol.Source ToSource(this SourceLocation location, SourceLinkResolver sourceLinkResolver, ManagedDebugger debugger) {
         var filePath = debugger.MapDocumentPath(location.FilePath);
-        // The library pre-populates 'sources' and 'checksums' with empty lists
         var source = new DebugProtocol.Source {
             Name = Path.GetFileName(filePath),
             Path = filePath,
-            Sources = null,
-            Checksums = null,
         };
         // A Source Link document that does not exist locally is served through the 'source' request, which downloads it
         if (location.SourceLink != null && !File.Exists(filePath))
@@ -131,7 +118,7 @@ public static class ServerExtensions {
         var isSubtle = debugger.JustMyCode && !frame.IsUserCode;
         var source = frame.Location?.ToSource(sourceLinkResolver, debugger);
         if (source != null && isSubtle)
-            source.PresentationHint = DebugProtocol.Source.PresentationHintValue.Deemphasize;
+            source.PresentationHint = DebugProtocol.SourcePresentationHint.Deemphasize;
         return new DebugProtocol.StackFrame() {
             Id = frame.Id,
             Source = source,
@@ -141,11 +128,11 @@ public static class ServerExtensions {
             EndLine = frame.Location?.EndLine,
             EndColumn = frame.Location?.EndColumn,
             ModuleId = frame.ModuleId,
-            PresentationHint = isSubtle ? DebugProtocol.StackFrame.PresentationHintValue.Subtle : null,
+            PresentationHint = isSubtle ? DebugProtocol.StackFramePresentationHint.Subtle : null,
         };
     }
     public static DebugProtocol.Thread ToThread(this ThreadInfo thread) {
-        return new DebugProtocol.Thread(thread.Id, thread.ToDisplayName());
+        return new DebugProtocol.Thread { Id = thread.Id, Name = thread.ToDisplayName() };
     }
     public static DebugProtocol.Variable ToVariable(this VariableInfo variable) {
         return new DebugProtocol.Variable {
@@ -166,36 +153,36 @@ public static class ServerExtensions {
             Lazy = variable.IsLazy ? true : null,
         };
     }
-    public static DebugProtocol.VariablePresentationHint.KindValue ToKindValue(this VariableKind kind) {
+    public static DebugProtocol.VariablePresentationKind ToKindValue(this VariableKind kind) {
         return kind switch {
-            VariableKind.Property => DebugProtocol.VariablePresentationHint.KindValue.Property,
-            VariableKind.Group => DebugProtocol.VariablePresentationHint.KindValue.Class,
-            VariableKind.ResultsView => DebugProtocol.VariablePresentationHint.KindValue.Method,
-            _ => DebugProtocol.VariablePresentationHint.KindValue.Data
+            VariableKind.Property => DebugProtocol.VariablePresentationKind.Property,
+            VariableKind.Group => DebugProtocol.VariablePresentationKind.Class,
+            VariableKind.ResultsView => DebugProtocol.VariablePresentationKind.Method,
+            _ => DebugProtocol.VariablePresentationKind.Data
         };
     }
-    public static DebugProtocol.VariablePresentationHint.AttributesValue? ToAttributesValue(this VariableInfo variable) {
+    public static List<DebugProtocol.VariablePresentationAttribute>? ToAttributesValue(this VariableInfo variable) {
         if (variable.IsError)
-            return DebugProtocol.VariablePresentationHint.AttributesValue.FailedEvaluation;
+            return new List<DebugProtocol.VariablePresentationAttribute> { DebugProtocol.VariablePresentationAttribute.FailedEvaluation };
         if (variable.Kind == VariableKind.ResultsView)
-            return DebugProtocol.VariablePresentationHint.AttributesValue.ReadOnly | DebugProtocol.VariablePresentationHint.AttributesValue.ExpansionHasSideEffects;
+            return new List<DebugProtocol.VariablePresentationAttribute> { DebugProtocol.VariablePresentationAttribute.ReadOnly, DebugProtocol.VariablePresentationAttribute.ExpansionHasSideEffects };
         return null;
     }
-    public static DebugProtocol.VariablePresentationHint.VisibilityValue ToVisibilityValue(this VariableVisibility visibility) {
+    public static DebugProtocol.VariablePresentationVisibility ToVisibilityValue(this VariableVisibility visibility) {
         return visibility switch {
-            VariableVisibility.Public => DebugProtocol.VariablePresentationHint.VisibilityValue.Public,
-            VariableVisibility.Protected => DebugProtocol.VariablePresentationHint.VisibilityValue.Protected,
-            VariableVisibility.Internal => DebugProtocol.VariablePresentationHint.VisibilityValue.Internal,
-            _ => DebugProtocol.VariablePresentationHint.VisibilityValue.Private
+            VariableVisibility.Public => DebugProtocol.VariablePresentationVisibility.Public,
+            VariableVisibility.Protected => DebugProtocol.VariablePresentationVisibility.Protected,
+            VariableVisibility.Internal => DebugProtocol.VariablePresentationVisibility.Internal,
+            _ => DebugProtocol.VariablePresentationVisibility.Private
         };
     }
-    public static StoppedEvent.ReasonValue ToStoppedReason(this StopReason reason) {
+    public static StoppedReason ToStoppedReason(this StopReason reason) {
         return reason switch {
-            StopReason.Breakpoint => StoppedEvent.ReasonValue.Breakpoint,
-            StopReason.Step => StoppedEvent.ReasonValue.Step,
-            StopReason.Pause => StoppedEvent.ReasonValue.Pause,
-            StopReason.Entry => StoppedEvent.ReasonValue.Entry,
-            _ => StoppedEvent.ReasonValue.Unknown
+            StopReason.Breakpoint => StoppedReason.Breakpoint,
+            StopReason.Step => StoppedReason.Step,
+            StopReason.Pause => StoppedReason.Pause,
+            StopReason.Entry => StoppedReason.Entry,
+            _ => StoppedReason.Unknown
         };
     }
 }

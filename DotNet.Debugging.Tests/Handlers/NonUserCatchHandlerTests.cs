@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -43,22 +43,22 @@ public class NonUserCatchHandlerTests : BaseDebugTestFixture {
         SetExceptionBreakpoints(["user-unhandled"], ("user-unhandled", null));
         ConfigurationDone();
 
-        var first = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var first = WaitForStopped(StoppedReason.Exception);
         Assert.That(first.Text, Is.EqualTo($"An exception of type 'System.InvalidOperationException' occurred in {ProjectName}.dll but was not handled in user code"));
         Assert.That(GetExceptionInfo(first.ThreadId!.Value).BreakMode, Is.EqualTo(ExceptionBreakMode.UserUnhandled));
         var frames = GetStackFrames(first.ThreadId!.Value);
         Assert.That(frames[0].Line, Is.EqualTo(GetMarkerLine("marker:nonUserCode")), "The throwing user frame is on top");
         Assert.That(frames[0].PresentationHint, Is.Null, "A user frame is shown as it is");
         var handler = frames.First(it => it.Name.Contains("QuietRunner"));
-        Assert.That(handler.PresentationHint, Is.EqualTo(StackFrame.PresentationHintValue.Subtle), "A non-user frame is de-emphasized, even with a source of its own");
-        Assert.That(handler.Source?.PresentationHint, Is.EqualTo(Source.PresentationHintValue.Deemphasize), "...and so is its source, which keeps a client's exception widget on the user's frame");
+        Assert.That(handler.PresentationHint, Is.EqualTo(StackFramePresentationHint.Subtle), "A non-user frame is de-emphasized, even with a source of its own");
+        Assert.That(handler.Source?.PresentationHint, Is.EqualTo(SourcePresentationHint.Deemphasize), "...and so is its source, which keeps a client's exception widget on the user's frame");
         Continue(first.ThreadId!.Value);
 
-        var second = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var second = WaitForStopped(StoppedReason.Exception);
         Assert.That(second.Text, Does.StartWith("An exception of type 'System.FormatException'"), "A [DebuggerStepThrough] handler is non-user code as well");
         Continue(second.ThreadId!.Value);
 
-        var end = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var end = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(end.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:end")), "An exception caught by plain user code does not stop");
         Continue(end.ThreadId!.Value);
         Assert.That(CollectStopsUntilExit(), Is.Empty);

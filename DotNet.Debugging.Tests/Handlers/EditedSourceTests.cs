@@ -1,5 +1,5 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
-using Newtonsoft.Json.Linq;
+using System.Text.Json.Nodes;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -22,7 +22,7 @@ public class EditedSourceTests : BaseDebugTestFixture {
         Launch();
         SetBreakpoints(GetMarkerLine("marker:first"));
         ConfigurationDone();
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
 
         var breakpoints = WithEditedProgram(() => SetBreakpoints(GetMarkerLine("marker:second"), GetMarkerLine("marker:third")));
         Assert.That(breakpoints.Select(it => it.Verified), Is.All.False);
@@ -34,16 +34,16 @@ public class EditedSourceTests : BaseDebugTestFixture {
 
     [Test]
     public void EditedFileBindsWithoutExactSourceTest() {
-        Launch(properties: new Dictionary<string, JToken> { ["requireExactSource"] = false });
+        Launch(properties: new JsonObject { ["requireExactSource"] = false });
         SetBreakpoints(GetMarkerLine("marker:first"));
         ConfigurationDone();
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
 
         var breakpoints = WithEditedProgram(() => SetBreakpoints(GetMarkerLine("marker:second")));
         Assert.That(breakpoints[0].Verified, Is.True);
 
         Continue(stopped.ThreadId!.Value);
-        stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        stopped = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:second")));
     }
 

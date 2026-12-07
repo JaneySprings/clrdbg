@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -23,7 +23,7 @@ public class AsyncMainEntryTests : BaseDebugTestFixture {
         Launch(stopAtEntry: true);
         ConfigurationDone();
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Entry);
+        var stopped = WaitForStopped(StoppedReason.Entry);
         var frame = GetTopStackFrame(stopped.ThreadId!.Value);
         Assert.That(frame.Source, Is.Not.Null, "The entry stop has a source");
         Assert.That(frame.Line, Is.EqualTo(GetMarkerLine("marker:main")), "The stop is at the start of Main, not in the bridge");

@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -23,7 +23,7 @@ public class ExceptionTests : BaseDebugTestFixture {
     public void BreakOnAllExceptionsTest() {
         LaunchWithExceptionFilters("all");
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var stopped = WaitForStopped(StoppedReason.Exception);
         Assert.That(stopped.Text, Is.EqualTo($"Exception thrown: 'System.InvalidOperationException' in {ProjectName}.dll"), "The 'stopped' text is the full message with the throwing module");
         Assert.That(stopped.Description, Is.Null, "The stop carries its text, no separate 'description'");
 
@@ -37,7 +37,7 @@ public class ExceptionTests : BaseDebugTestFixture {
     public void ExceptionDetailsAreReportedInFullTest() {
         LaunchWithExceptionFilters("all");
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var stopped = WaitForStopped(StoppedReason.Exception);
         var details = GetExceptionInfo(stopped.ThreadId!.Value).Details;
 
         // The trace is built by the debugger from the frames the exception passed through: the in-process
@@ -50,7 +50,7 @@ public class ExceptionTests : BaseDebugTestFixture {
     public void UserUnhandledExceptionTest() {
         LaunchWithExceptionFilters("user-unhandled");
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var stopped = WaitForStopped(StoppedReason.Exception);
         Assert.That(stopped.Text, Is.EqualTo($"An exception of type 'System.InvalidOperationException' occurred in {ProjectName}.dll but was not handled in user code"));
 
         // The throwing user frame must be on top of the stack
@@ -65,12 +65,12 @@ public class ExceptionTests : BaseDebugTestFixture {
     // app whose framework catches everything, and the runtime never calls it unhandled: that filter is the default one
     [Test]
     public void UserUnhandledFilterIsOnByDefaultTest() {
-        var filters = Capabilities.ExceptionBreakpointFilters;
+        var filters = Capabilities.ExceptionBreakpointFilters!;
         Assert.That(filters.Single(it => it.Filter == "user-unhandled").Default, Is.True);
         Assert.That(filters.Single(it => it.Filter == "all").Default, Is.Not.True);
 
         LaunchWithExceptionFilters(filters.Where(it => it.Default == true).Select(it => it.Filter).ToArray());
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var stopped = WaitForStopped(StoppedReason.Exception);
         Assert.That(GetExceptionInfo(stopped.ThreadId!.Value).BreakMode, Is.EqualTo(ExceptionBreakMode.UserUnhandled));
     }
 
@@ -78,7 +78,7 @@ public class ExceptionTests : BaseDebugTestFixture {
     public void ExceptionVariableTest() {
         LaunchWithExceptionFilters("all");
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var stopped = WaitForStopped(StoppedReason.Exception);
         var exception = GetLocalVariables(stopped.ThreadId!.Value).FirstOrDefault(it => it.Name.StartsWith("$exception"));
         Assert.That(exception, Is.Not.Null, "The stopped frame exposes the '$exception' variable");
         Assert.That(exception!.Name, Is.EqualTo("$exception [InvalidOperationException]"));

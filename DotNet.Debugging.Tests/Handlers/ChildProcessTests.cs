@@ -1,8 +1,8 @@
+using System.Text.Json.Nodes;
 using DotNet.Debugging.Adapter;
 using DotNet.Debugging.Adapter.Terminal;
 using DotNet.Debugging.Engine;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
-using Newtonsoft.Json.Linq;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -69,16 +69,14 @@ public class ChildProcessTests : BaseDebugTestFixture {
     [TestCase("integratedTerminal")]
     [TestCase("externalTerminal")]
     public void ChildProcessOfATerminalDebuggeeRunsTest(string console) {
-        Host.RequestReceived += (_, args) => {
-            if (args.Args is not RunInTerminalArguments runInTerminal)
-                return;
+        Host.AddRequestHandler<RunInTerminalArguments, RunInTerminalResponse>(runInTerminal => {
             var connection = runInTerminal.Args.FirstOrDefault(it => it.StartsWith(Program.ConnectionOption, StringComparison.Ordinal));
             Assert.That(connection, Is.Not.Null, "The runInTerminal request names no '--connection' pipe");
             Task.Run(() => TerminalHost.Run(connection!.Substring(Program.ConnectionOption.Length)));
-            args.Response = new RunInTerminalResponse();
-        };
+            return new RunInTerminalResponse();
+        });
 
-        Launch(properties: new Dictionary<string, JToken> { ["console"] = console });
+        Launch(properties: new JsonObject { ["console"] = console });
         ConfigurationDone();
 
         Assert.That(WaitForResult(), Is.EqualTo("exited: child ran, suspend=none"));
@@ -87,9 +85,9 @@ public class ChildProcessTests : BaseDebugTestFixture {
     // A value the launch configuration itself sets is the user's: it is handed on to the child rather than removed
     [Test]
     public void ConfiguredSuspendVariableReachesTheChildTest() {
-        var environment = new JObject();
+        var environment = new JsonObject();
         environment[ManagedDebugger.DiagnosticPortSuspendVariable] = "0";
-        Launch(properties: new Dictionary<string, JToken> { ["env"] = environment });
+        Launch(properties: new JsonObject { ["env"] = environment });
         ConfigurationDone();
 
         Assert.That(WaitForResult(), Is.EqualTo("exited: child ran, suspend=0"));

@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -41,9 +41,9 @@ public class AttachedThreadListTests : BaseDebugTestFixture {
         Attach(debuggee.Id);
         SetBreakpoints(GetMarkerLine("marker:tick"));
         ConfigurationDone();
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
 
-        var threads = Host.SendRequestSync(new ThreadsRequest()).Threads;
+        var threads = Host.SendRequestSync<ThreadsResponse>(new ThreadsArguments()).Threads;
         Assert.That(threads.Single(it => it.Id == stopped.ThreadId).Name, Is.EqualTo("Main Thread"), "The thread running Main is the main thread");
         Assert.That(threads.Count(it => it.Name == "Main Thread"), Is.EqualTo(1));
         Assert.That(threads.Select(it => it.Name), Does.Contain("early-worker"));
@@ -61,16 +61,16 @@ public class AttachedThreadListTests : BaseDebugTestFixture {
         var deadline = DateTime.UtcNow.AddSeconds(5);
         while (true) {
             try {
-                Host.SendRequestSync(new PauseRequest() { ThreadId = 1 });
+                Host.SendRequestSync(new PauseArguments() { ThreadId = 1 });
                 break;
             }
-            catch (Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.ProtocolException) when (DateTime.UtcNow < deadline) {
+            catch (DotNet.Debugging.Protocol.ProtocolException) when (DateTime.UtcNow < deadline) {
                 System.Threading.Thread.Sleep(25);
             }
         }
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Pause);
-        var frames = Host.SendRequestSync(new StackTraceRequest() { ThreadId = stopped.ThreadId!.Value }).StackFrames;
+        var stopped = WaitForStopped(StoppedReason.Pause);
+        var frames = Host.SendRequestSync<StackTraceResponse>(new StackTraceArguments() { ThreadId = stopped.ThreadId!.Value }).StackFrames;
         Assert.That(frames, Is.Not.Empty, "The paused thread has a stack to show");
-        Assert.That(Host.SendRequestSync(new ThreadsRequest()).Threads.Select(it => it.Id), Does.Contain(stopped.ThreadId!.Value), "The paused thread is a listed one");
+        Assert.That(Host.SendRequestSync<ThreadsResponse>(new ThreadsArguments()).Threads.Select(it => it.Id), Does.Contain(stopped.ThreadId!.Value), "The paused thread is a listed one");
     }
 }

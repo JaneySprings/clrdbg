@@ -1,9 +1,9 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter;
 
 public partial class DebugSession {
-    protected override ContinueResponse HandleContinueRequest(ContinueArguments arguments) {
+    private ContinueResponse HandleContinueRequest(ContinueArguments arguments) {
         return Invoke(() => {
             InvokeDebugger(() => session.Continue());
             return new ContinueResponse() { AllThreadsContinued = true };

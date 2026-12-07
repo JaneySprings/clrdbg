@@ -1,17 +1,17 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol;
+using DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter;
 
 public partial class DebugSession {
-    protected override SourceResponse HandleSourceRequest(SourceArguments arguments) {
+    private SourceResponse HandleSourceRequest(SourceArguments arguments) {
         return Invoke(() => {
             var sourceReference = arguments.Source?.SourceReference ?? arguments.SourceReference;
             var content = sourceLinkResolver.GetSourceContent(sourceReference);
             if (content == null)
                 throw new ProtocolException("No source available");
 
-            return new SourceResponse(content);
+            return new SourceResponse { Content = content };
         });
     }
 }

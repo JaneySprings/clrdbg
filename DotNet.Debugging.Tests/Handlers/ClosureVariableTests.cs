@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -131,8 +131,8 @@ public class ClosureVariableTests : BaseDebugTestFixture {
     }
 
     private string SetLocal(int threadId, string name, string value) {
-        var scopes = Host.SendRequestSync(new ScopesRequest() { FrameId = GetTopStackFrame(threadId).Id });
-        var response = Host.SendRequestSync(new SetVariableRequest() {
+        var scopes = Host.SendRequestSync<ScopesResponse>(new ScopesArguments() { FrameId = GetTopStackFrame(threadId).Id });
+        var response = Host.SendRequestSync<SetVariableResponse>(new SetVariableArguments() {
             VariablesReference = scopes.Scopes[0].VariablesReference,
             Name = name,
             Value = value,

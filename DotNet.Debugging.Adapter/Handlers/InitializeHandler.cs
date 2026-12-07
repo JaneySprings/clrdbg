@@ -1,9 +1,9 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter;
 
 public partial class DebugSession {
-    protected override InitializeResponse HandleInitializeRequest(InitializeArguments arguments) {
+    private InitializeResponse HandleInitializeRequest(InitializeArguments arguments) {
         return new InitializeResponse() {
             SupportsConfigurationDoneRequest = true,
             SupportsTerminateRequest = true,

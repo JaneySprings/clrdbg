@@ -1,14 +1,14 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol;
+using DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter;
 
 public partial class DebugSession {
-    protected override EvaluateResponse HandleEvaluateRequest(EvaluateArguments arguments) {
+    private EvaluateResponse HandleEvaluateRequest(EvaluateArguments arguments) {
         return Invoke(() => {
             // Console input typed while the debuggee runs is routed into its standard input
-            if (arguments.Context == EvaluateArguments.ContextValue.Repl && InvokeDebugger(() => session.IsRunning && session.WriteStandardInput(arguments.Expression)))
-                return new EvaluateResponse(string.Empty, 0);
+            if (arguments.Context == EvaluateContext.Repl && InvokeDebugger(() => session.IsRunning && session.WriteStandardInput(arguments.Expression)))
+                return new EvaluateResponse();
 
             var expression = arguments.Expression?.TrimEnd(';');
             if (string.IsNullOrEmpty(expression))

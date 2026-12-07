@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -78,8 +78,8 @@ public class AsyncCleanupSteppingTests : BaseDebugTestFixture {
     [Test]
     public void StepOverAwaitInsideUsingBodyReachesTheNextStatement() {
         var threadId = LaunchToMarker("marker:awaitBody");
-        Host.SendRequestSync(new NextRequest() { ThreadId = threadId });
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Step);
+        Host.SendRequestSync(new NextArguments() { ThreadId = threadId });
+        var stopped = WaitForStopped(StoppedReason.Step);
         Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:afterAwaitBody")));
     }
 
@@ -87,8 +87,8 @@ public class AsyncCleanupSteppingTests : BaseDebugTestFixture {
     [Test]
     public void StepOverAwaitUsingBodyReachesTheNextStatement() {
         var threadId = LaunchToMarker("marker:asyncUsingBody");
-        Host.SendRequestSync(new NextRequest() { ThreadId = threadId });
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Step);
+        Host.SendRequestSync(new NextArguments() { ThreadId = threadId });
+        var stopped = WaitForStopped(StoppedReason.Step);
         Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:afterAsyncUsing")));
     }
 
@@ -98,8 +98,8 @@ public class AsyncCleanupSteppingTests : BaseDebugTestFixture {
     [Test]
     public void StepOverBreakInAwaitForeachReachesTheNextStatement() {
         var threadId = LaunchToMarker("marker:asyncForeachBreak");
-        Host.SendRequestSync(new NextRequest() { ThreadId = threadId });
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Step);
+        Host.SendRequestSync(new NextArguments() { ThreadId = threadId });
+        var stopped = WaitForStopped(StoppedReason.Step);
         Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:afterAsyncForeachBreak")));
     }
 
@@ -108,12 +108,12 @@ public class AsyncCleanupSteppingTests : BaseDebugTestFixture {
     [Test]
     public void StepOverLastAwaitForeachIterationReachesTheNextStatement() {
         var threadId = LaunchToMarker("marker:asyncForeachBody");
-        Host.SendRequestSync(new NextRequest() { ThreadId = threadId });
-        var header = WaitForStopped(StoppedEvent.ReasonValue.Step);
+        Host.SendRequestSync(new NextArguments() { ThreadId = threadId });
+        var header = WaitForStopped(StoppedReason.Step);
         Assert.That(GetTopStackFrame(header.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:asyncForeachHeader")));
 
-        Host.SendRequestSync(new NextRequest() { ThreadId = header.ThreadId!.Value });
-        var next = WaitForStopped(StoppedEvent.ReasonValue.Step);
+        Host.SendRequestSync(new NextArguments() { ThreadId = header.ThreadId!.Value });
+        var next = WaitForStopped(StoppedReason.Step);
         Assert.That(GetTopStackFrame(next.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:afterAsyncForeach")));
     }
 }

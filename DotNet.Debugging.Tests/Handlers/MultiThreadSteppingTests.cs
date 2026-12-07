@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -59,19 +59,19 @@ public class MultiThreadSteppingTests : BaseDebugTestFixture {
 
     // A step whose stop reason and thread are checked by the test itself, unlike the fixture's helpers
     private StoppedEvent StepOverAny(int threadId) {
-        Host.SendRequestSync(new NextRequest() { ThreadId = threadId });
+        Host.SendRequestSync(new NextArguments() { ThreadId = threadId });
         return WaitForStopped();
     }
     private StoppedEvent StepInAny(int threadId) {
-        Host.SendRequestSync(new StepInRequest() { ThreadId = threadId });
+        Host.SendRequestSync(new StepInArguments() { ThreadId = threadId });
         return WaitForStopped();
     }
     private StoppedEvent StepOutAny(int threadId) {
-        Host.SendRequestSync(new StepOutRequest() { ThreadId = threadId });
+        Host.SendRequestSync(new StepOutArguments() { ThreadId = threadId });
         return WaitForStopped();
     }
     private static void AssertStepStop(StoppedEvent stopped, int threadId, string what) {
-        Assert.That(stopped.Reason, Is.EqualTo(StoppedEvent.ReasonValue.Step), what);
+        Assert.That(stopped.Reason, Is.EqualTo(StoppedReason.Step), what);
         Assert.That(stopped.ThreadId, Is.EqualTo(threadId), $"{what}: the step must complete on the thread it was started on");
     }
 
@@ -156,16 +156,16 @@ public class MultiThreadSteppingTests : BaseDebugTestFixture {
             var stopped = StepOverAny(threadId);
             var stoppedThreadId = stopped.ThreadId!.Value;
             var frame = GetTopStackFrame(stoppedThreadId);
-            if (stopped.Reason == StoppedEvent.ReasonValue.Step) {
+            if (stopped.Reason == StoppedReason.Step) {
                 Assert.That(stoppedThreadId, Is.EqualTo(threadId), $"round {round}: a step stop belongs to the stepped thread");
                 Assert.That(frame.Line, Is.EqualTo(afterLine));
                 // Back to the loop head to step over the call again
                 Continue(threadId);
-                stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+                stopped = WaitForStopped(StoppedReason.Breakpoint);
                 threadId = stopped.ThreadId!.Value;
             }
             else {
-                Assert.That(stopped.Reason, Is.EqualTo(StoppedEvent.ReasonValue.Breakpoint), $"round {round}: {stopped.Reason}");
+                Assert.That(stopped.Reason, Is.EqualTo(StoppedReason.Breakpoint), $"round {round}: {stopped.Reason}");
                 Assert.That(stoppedThreadId, Is.Not.EqualTo(threadId), $"round {round}: the stepped thread cannot hit the breakpoint before its step completes");
                 Assert.That(frame.Line, Is.EqualTo(loopLine), $"round {round}: the interrupting thread stands at the breakpoint");
                 interruptions++;
@@ -187,11 +187,11 @@ public class MultiThreadSteppingTests : BaseDebugTestFixture {
         var round = 0;
         while (true) {
             stopped = StepOverAny(threadId);
-            if (stopped.Reason == StoppedEvent.ReasonValue.Breakpoint)
+            if (stopped.Reason == StoppedReason.Breakpoint)
                 break;
             AssertStepStop(stopped, threadId, $"round {round}");
             Continue(threadId);
-            stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+            stopped = WaitForStopped(StoppedReason.Breakpoint);
             threadId = stopped.ThreadId!.Value;
             Assert.That(++round, Is.LessThan(50), "No other thread ever interrupted a step");
         }
@@ -226,14 +226,14 @@ public class MultiThreadSteppingTests : BaseDebugTestFixture {
             Launch();
             SetBreakpoints(releaseLine, releasedLine);
             ConfigurationDone();
-            var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+            var stopped = WaitForStopped(StoppedReason.Breakpoint);
             var threadId = stopped.ThreadId!.Value;
             Assert.That(GetTopStackFrame(threadId).Line, Is.EqualTo(releaseLine));
             SetBreakpoints(releasedLine);
 
             var first = StepOverAny(threadId);
             StoppedEvent second;
-            if (first.Reason == StoppedEvent.ReasonValue.Step) {
+            if (first.Reason == StoppedReason.Step) {
                 stepFirst++;
                 Assert.That(first.ThreadId, Is.EqualTo(threadId), $"round {round}");
                 Assert.That(GetTopStackFrame(threadId).Line, Is.EqualTo(afterReleaseLine), $"round {round}");
@@ -247,13 +247,13 @@ public class MultiThreadSteppingTests : BaseDebugTestFixture {
                     TearDownRound();
                     continue;
                 }
-                Assert.That(second.Reason, Is.EqualTo(StoppedEvent.ReasonValue.Breakpoint), $"round {round}");
+                Assert.That(second.Reason, Is.EqualTo(StoppedReason.Breakpoint), $"round {round}");
                 Assert.That(second.ThreadId, Is.Not.EqualTo(threadId), $"round {round}: the breakpoint belongs to the released thread");
                 Assert.That(GetTopStackFrame(second.ThreadId!.Value).Line, Is.EqualTo(releasedLine), $"round {round}");
             }
             else {
                 breakpointFirst++;
-                Assert.That(first.Reason, Is.EqualTo(StoppedEvent.ReasonValue.Breakpoint), $"round {round}");
+                Assert.That(first.Reason, Is.EqualTo(StoppedReason.Breakpoint), $"round {round}");
                 Assert.That(first.ThreadId, Is.Not.EqualTo(threadId), $"round {round}: the breakpoint belongs to the released thread");
                 Assert.That(GetTopStackFrame(first.ThreadId!.Value).Line, Is.EqualTo(releasedLine), $"round {round}");
                 // The interrupted step is abandoned: the stepped thread runs on freely

@@ -1,10 +1,10 @@
 using DotNet.Debugging.Common.Logging;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter;
 
 public partial class DebugSession {
-    protected override TerminateResponse HandleTerminateRequest(TerminateArguments arguments) {
+    private TerminateResponse HandleTerminateRequest(TerminateArguments arguments) {
         try {
             if (debugAgent is LaunchDebugAgent or AttachDebugAgent or MobileDebugAgent)
                 InvokeDebugger(() => session.Terminate());

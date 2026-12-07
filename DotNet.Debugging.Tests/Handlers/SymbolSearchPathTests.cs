@@ -1,5 +1,6 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
-using Newtonsoft.Json.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -26,8 +27,8 @@ public class SymbolSearchPathTests : BaseDebugTestFixture {
         var movedPdbPath = Path.Combine(symbolsDirectory, Path.GetFileName(pdbPath));
         File.Move(pdbPath, movedPdbPath, true);
 
-        var threadId = LaunchToMarker("marker:first", properties: new Dictionary<string, JToken> {
-            ["symbolOptions"] = JToken.FromObject(new Dictionary<string, object> { ["searchPaths"] = new[] { symbolsDirectory } }),
+        var threadId = LaunchToMarker("marker:first", properties: new JsonObject {
+            ["symbolOptions"] = JsonSerializer.SerializeToNode(new Dictionary<string, object> { ["searchPaths"] = new[] { symbolsDirectory } }),
         });
         var frame = GetTopStackFrame(threadId);
         Assert.That(frame.Line, Is.EqualTo(GetMarkerLine("marker:first")));

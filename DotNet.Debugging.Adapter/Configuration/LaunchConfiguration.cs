@@ -1,9 +1,8 @@
 using System.Text.Json;
-using DotNet.Debugging.Adapter.Extensions;
 using DotNet.Debugging.Common.Extensions;
 using DotNet.Debugging.Engine.Enums;
 using DotNet.Debugging.Engine.Models;
-using Newtonsoft.Json.Linq;
+using DotNet.Debugging.Protocol;
 
 namespace DotNet.Debugging.Adapter;
 
@@ -21,7 +20,7 @@ public class LaunchConfiguration : BaseConfiguration {
     public string? RemoteHostDirectory { get; }
     public string? RemoteTargetDirectory { get; }
 
-    public LaunchConfiguration(Dictionary<string, JToken> properties) : base(properties) {
+    public LaunchConfiguration(Dictionary<string, JsonElement> properties) : base(properties) {
         Program = properties.TryGetValue("program").ToClass<string>().ToPlatformPath();
         WorkingDirectory = properties.TryGetValue("cwd").ToClass<string>().ToPlatformPath();
         Arguments = properties.TryGetValue("args").ToClass<List<string>>() ?? new List<string>();
@@ -50,6 +49,8 @@ public class LaunchConfiguration : BaseConfiguration {
     }
 
     public override IDebugAgent CreateDebugAgent(DebugSession debugSession) {
+        if (PipeTransport != null)
+            return new PipeTransportDebugAgent(this, debugSession);
         if (MobileOptions != null)
             return new MobileDebugAgent(this, debugSession);
         return new LaunchDebugAgent(this, debugSession);
@@ -60,6 +61,9 @@ public class LaunchConfiguration : BaseConfiguration {
         return Path.GetFileNameWithoutExtension(Program).Replace("-Signed", string.Empty);
     }
     public override void VerifyMissingProperties() {
+        if (PipeTransport != null)
+            return; // will be validated later on host
+
         if (string.IsNullOrEmpty(Program) || (!File.Exists(Program) && !Directory.Exists(Program)))
             throw new ArgumentException(string.Format(Resources.MsgInvalidProgram, Program));
 
@@ -91,7 +95,7 @@ public class LaunchConfiguration : BaseConfiguration {
     }
 
     private void OverrideFromLaunchSettings(string launchSettingsPath, string? profileName) {
-        var settings = SafeExtensions.Invoke(() => JsonSerializer.Deserialize<LaunchSettings>(File.OpenRead(launchSettingsPath), SerializationExtensions.Options));
+        var settings = SafeExtensions.Invoke(() => JsonSerializer.Deserialize<LaunchSettings>(File.OpenRead(launchSettingsPath), ProtocolSerializer.Options));
         if (settings?.Profiles == null)
             return;
 

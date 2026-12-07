@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -102,13 +102,13 @@ public class VariableTests : BaseDebugTestFixture {
         var members = GetVariables(item.VariablesReference);
         var publicField = members.First(it => it.Name == "PublicField [int]");
         Assert.That(publicField.EvaluateName, Is.EqualTo("item.PublicField"));
-        Assert.That(publicField.PresentationHint?.Kind, Is.EqualTo(VariablePresentationHint.KindValue.Data));
-        Assert.That(publicField.PresentationHint?.Visibility, Is.EqualTo(VariablePresentationHint.VisibilityValue.Public));
+        Assert.That(publicField.PresentationHint?.Kind, Is.EqualTo(VariablePresentationKind.Data));
+        Assert.That(publicField.PresentationHint?.Visibility, Is.EqualTo(VariablePresentationVisibility.Public));
         var nonPublicGroup = members.First(it => it.Name == "Non-Public members");
         var privateProperty = GetVariables(nonPublicGroup.VariablesReference).First(it => it.Name == "PrivateProperty [int]");
         Assert.That(privateProperty.EvaluateName, Is.EqualTo("item.PrivateProperty"), "Members of a group build their expression from the grouped value");
-        Assert.That(privateProperty.PresentationHint?.Kind, Is.EqualTo(VariablePresentationHint.KindValue.Property));
-        Assert.That(privateProperty.PresentationHint?.Visibility, Is.EqualTo(VariablePresentationHint.VisibilityValue.Private));
+        Assert.That(privateProperty.PresentationHint?.Kind, Is.EqualTo(VariablePresentationKind.Property));
+        Assert.That(privateProperty.PresentationHint?.Visibility, Is.EqualTo(VariablePresentationVisibility.Private));
 
         var staticGroup = members.First(it => it.Name == "Static members");
         Assert.That(staticGroup.EvaluateName, Is.Null, "Pseudo nodes are not expressions");
@@ -120,7 +120,7 @@ public class VariableTests : BaseDebugTestFixture {
         Assert.That(firstPage[0].EvaluateName, Is.EqualTo("numbers[0]"));
         var more = firstPage[^1];
         Assert.That(more.Name, Is.EqualTo("[More]"));
-        Assert.That(more.PresentationHint?.Attributes, Is.EqualTo(VariablePresentationHint.AttributesValue.ReadOnly));
+        Assert.That(more.PresentationHint?.Attributes, Is.EqualTo(new[] { VariablePresentationAttribute.ReadOnly }));
         var secondPage = GetVariables(more.VariablesReference);
         Assert.That(secondPage[0].EvaluateName, Is.EqualTo("numbers[25]"));
     }
@@ -226,10 +226,10 @@ public class VariableTests : BaseDebugTestFixture {
     public void SetVariableTest() {
         var threadId = LaunchToMarker();
         var frame = GetTopStackFrame(threadId);
-        var scopes = Host.SendRequestSync(new ScopesRequest() { FrameId = frame.Id });
+        var scopes = Host.SendRequestSync<ScopesResponse>(new ScopesArguments() { FrameId = frame.Id });
 
         // Clients send the display name back when the user edits a variable
-        var response = Host.SendRequestSync(new SetVariableRequest() {
+        var response = Host.SendRequestSync<SetVariableResponse>(new SetVariableArguments() {
             VariablesReference = scopes.Scopes[0].VariablesReference,
             Name = "count [int]",
             Value = "100",
@@ -245,7 +245,7 @@ public class VariableTests : BaseDebugTestFixture {
         var threadId = LaunchToMarker();
         var numbers = GetLocalVariables(threadId).First(it => it.Name == "numbers [int[]]");
 
-        var response = Host.SendRequestSync(new SetVariableRequest() {
+        var response = Host.SendRequestSync<SetVariableResponse>(new SetVariableArguments() {
             VariablesReference = numbers.VariablesReference,
             Name = "[0] [int]",
             Value = "99",
@@ -259,7 +259,7 @@ public class VariableTests : BaseDebugTestFixture {
         var threadId = LaunchToMarker();
         var item = GetLocalVariables(threadId).First(it => it.Name == "item [SampleClass]");
 
-        var response = Host.SendRequestSync(new SetVariableRequest() {
+        var response = Host.SendRequestSync<SetVariableResponse>(new SetVariableArguments() {
             VariablesReference = item.VariablesReference,
             Name = "PublicField [int]",
             Value = "77",
@@ -274,7 +274,7 @@ public class VariableTests : BaseDebugTestFixture {
         var owner = GetLocalVariables(threadId).First(it => it.Name == "owner [Owner]");
         var holder = GetVariables(owner.VariablesReference).First(it => it.Name == "Holder [Holder]");
 
-        var response = Host.SendRequestSync(new SetVariableRequest() {
+        var response = Host.SendRequestSync<SetVariableResponse>(new SetVariableArguments() {
             VariablesReference = holder.VariablesReference,
             Name = "Flag [bool]",
             Value = "true",
@@ -282,7 +282,7 @@ public class VariableTests : BaseDebugTestFixture {
         Assert.That(response.Value, Is.EqualTo("true"));
         Assert.That(Evaluate("owner.Holder.Flag", threadId).Result, Is.EqualTo("true"));
 
-        Host.SendRequestSync(new SetVariableRequest() {
+        Host.SendRequestSync(new SetVariableArguments() {
             VariablesReference = holder.VariablesReference,
             Name = "Clamped [int]",
             Value = "99",
@@ -295,7 +295,7 @@ public class VariableTests : BaseDebugTestFixture {
         var threadId = LaunchToMarker();
         var item = GetLocalVariables(threadId).First(it => it.Name == "item [SampleClass]");
 
-        Assert.Throws<Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.ProtocolException>(() => Host.SendRequestSync(new SetVariableRequest() {
+        Assert.Throws<DotNet.Debugging.Protocol.ProtocolException>(() => Host.SendRequestSync(new SetVariableArguments() {
             VariablesReference = item.VariablesReference,
             Name = "PublicProperty [int]",
             Value = "5",
@@ -307,9 +307,9 @@ public class VariableTests : BaseDebugTestFixture {
     public void SetReferenceToNullTest() {
         var threadId = LaunchToMarker();
         var frame = GetTopStackFrame(threadId);
-        var scopes = Host.SendRequestSync(new ScopesRequest() { FrameId = frame.Id });
+        var scopes = Host.SendRequestSync<ScopesResponse>(new ScopesArguments() { FrameId = frame.Id });
 
-        var response = Host.SendRequestSync(new SetVariableRequest() {
+        var response = Host.SendRequestSync<SetVariableResponse>(new SetVariableArguments() {
             VariablesReference = scopes.Scopes[0].VariablesReference,
             Name = "title [string]",
             Value = "null",
@@ -322,9 +322,9 @@ public class VariableTests : BaseDebugTestFixture {
     public void SetVariableWithInvalidValueFailsTest() {
         var threadId = LaunchToMarker();
         var frame = GetTopStackFrame(threadId);
-        var scopes = Host.SendRequestSync(new ScopesRequest() { FrameId = frame.Id });
+        var scopes = Host.SendRequestSync<ScopesResponse>(new ScopesArguments() { FrameId = frame.Id });
 
-        Assert.Throws<Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.ProtocolException>(() => Host.SendRequestSync(new SetVariableRequest() {
+        Assert.Throws<DotNet.Debugging.Protocol.ProtocolException>(() => Host.SendRequestSync(new SetVariableArguments() {
             VariablesReference = scopes.Scopes[0].VariablesReference,
             Name = "count [int]",
             Value = "abc",

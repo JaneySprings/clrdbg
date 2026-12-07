@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -99,7 +99,7 @@ public class MoqVariableTests : BaseDebugTestFixture {
 
     private static bool IsFailedEvaluation(Variable variable) {
         var attributes = variable.PresentationHint?.Attributes;
-        return attributes != null && attributes.Value.HasFlag(VariablePresentationHint.AttributesValue.FailedEvaluation);
+        return attributes != null && attributes.Contains(VariablePresentationAttribute.FailedEvaluation);
     }
 
     private static void Dump(string title, IEnumerable<Variable> variables) {

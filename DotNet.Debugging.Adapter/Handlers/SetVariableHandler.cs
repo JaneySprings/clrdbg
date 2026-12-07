@@ -1,10 +1,10 @@
 using DotNet.Debugging.Adapter.Extensions;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter;
 
 public partial class DebugSession {
-    protected override SetVariableResponse HandleSetVariableRequest(SetVariableArguments arguments) {
+    private SetVariableResponse HandleSetVariableRequest(SetVariableArguments arguments) {
         return Invoke(() => {
             var variablesReference = arguments.VariablesReference;
             if (pagingHandles.TryGet(variablesReference, out var page) && page != null)

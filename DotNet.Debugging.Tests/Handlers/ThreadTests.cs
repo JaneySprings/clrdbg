@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -20,7 +20,7 @@ public class ThreadTests : BaseDebugTestFixture {
     public void ThreadNamesTest() {
         LaunchToMarker();
 
-        var threads = Host.SendRequestSync(new ThreadsRequest()).Threads;
+        var threads = Host.SendRequestSync<ThreadsResponse>(new ThreadsArguments()).Threads;
         var names = threads.Select(it => it.Name).ToList();
 
         Assert.That(names, Does.Contain("Main Thread"));
@@ -33,7 +33,7 @@ public class ThreadTests : BaseDebugTestFixture {
         Launch(stopAtEntry: true);
         ConfigurationDone();
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Entry);
+        var stopped = WaitForStopped(StoppedReason.Entry);
         var frame = GetTopStackFrame(stopped.ThreadId!.Value);
         Assert.That(frame.Line, Is.EqualTo(1), "The entry stop must happen on the first line of the program");
         Assert.That(frame.Name, Does.Contain("Main"));

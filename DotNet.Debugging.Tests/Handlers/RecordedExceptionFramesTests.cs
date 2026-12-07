@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -32,7 +32,7 @@ public class RecordedExceptionFramesTests : BaseDebugTestFixture {
     public void RecordedFramesAboveLiveFramesTest() {
         LaunchWithExceptionFilters("user-unhandled");
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var stopped = WaitForStopped(StoppedReason.Exception);
         Assert.That(stopped.Text, Does.EndWith("but was not handled in user code"));
         Assert.That(GetExceptionInfo(stopped.ThreadId!.Value).BreakMode, Is.EqualTo(ExceptionBreakMode.UserUnhandled));
 
@@ -52,17 +52,17 @@ public class RecordedExceptionFramesTests : BaseDebugTestFixture {
         Assert.That(inCatch, Is.Not.Null, $"The state machine completing its task is on the stack: {string.Join(" | ", frames.Select(it => it.Name))}");
         Assert.That(inCatch!.Line, Is.EqualTo(0));
         Assert.That(inCatch.Source, Is.Null);
-        Assert.That(inCatch.PresentationHint, Is.EqualTo(StackFrame.PresentationHintValue.Subtle));
-        Assert.That(frames.Where(it => it.Name.StartsWith("System.Private.CoreLib.dll!")).Select(it => it.PresentationHint), Is.Not.Empty.And.All.EqualTo(StackFrame.PresentationHintValue.Subtle));
+        Assert.That(inCatch.PresentationHint, Is.EqualTo(StackFramePresentationHint.Subtle));
+        Assert.That(frames.Where(it => it.Name.StartsWith("System.Private.CoreLib.dll!")).Select(it => it.PresentationHint), Is.Not.Empty.And.All.EqualTo(StackFramePresentationHint.Subtle));
         Assert.That(frames[0].PresentationHint, Is.Null, "A recorded user frame is a user frame");
-        var recordedScopes = Host.SendRequestSync(new ScopesRequest() { FrameId = frames[0].Id }).Scopes;
+        var recordedScopes = Host.SendRequestSync<ScopesResponse>(new ScopesArguments() { FrameId = frames[0].Id }).Scopes;
         Assert.That(recordedScopes, Has.Count.EqualTo(1), "A recorded frame shows the exception");
         Assert.That(GetVariables(recordedScopes[0].VariablesReference).Select(it => it.Name), Is.EqualTo(new[] { "$exception [InvalidOperationException]" }), "...and nothing else, its locals went with the frame");
         Assert.That(Evaluate("$exception.Message", stopped.ThreadId!.Value).Result, Is.EqualTo("\"async boom\""), "The exception evaluates in the recorded frame");
-        Assert.That(Host.SendRequestSync(new ScopesRequest() { FrameId = main.Id }).Scopes, Is.Not.Empty, "A live frame keeps its locals");
+        Assert.That(Host.SendRequestSync<ScopesResponse>(new ScopesArguments() { FrameId = main.Id }).Scopes, Is.Not.Empty, "A live frame keeps its locals");
 
         Continue(stopped.ThreadId!.Value);
-        var unhandled = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var unhandled = WaitForStopped(StoppedReason.Exception);
         Assert.That(GetExceptionInfo(unhandled.ThreadId!.Value).BreakMode, Is.EqualTo(ExceptionBreakMode.Unhandled));
         frames = GetStackFrames(unhandled.ThreadId!.Value);
         Assert.That(frames[0].Name, Does.StartWith("[Exception] ").And.Contain("Helper.Fail"));
@@ -79,13 +79,13 @@ public class RecordedExceptionFramesTests : BaseDebugTestFixture {
     public void LiveFramesAreNotRepeatedTest() {
         LaunchWithExceptionFilters("all");
 
-        var raise = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var raise = WaitForStopped(StoppedReason.Exception);
         var frames = GetStackFrames(raise.ThreadId!.Value);
         Assert.That(frames[0].Name, Does.Contain("Helper.Fail").And.Not.StartWith("[Exception]"));
         Assert.That(frames.Select(it => it.Name), Has.None.StartsWith("[Exception]"));
 
         Continue(raise.ThreadId!.Value);
-        var rethrow = WaitForStopped(StoppedEvent.ReasonValue.Exception);
+        var rethrow = WaitForStopped(StoppedReason.Exception);
         frames = GetStackFrames(rethrow.ThreadId!.Value);
         Assert.That(frames[0].Name, Does.StartWith("[Exception] ").And.Contain("Helper.Fail"));
         Assert.That(frames[1].Name, Does.StartWith("[Exception] ").And.Contain("RunAsync"));

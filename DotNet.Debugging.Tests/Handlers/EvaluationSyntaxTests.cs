@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol;
+using DotNet.Debugging.Protocol;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;

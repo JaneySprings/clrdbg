@@ -1,6 +1,6 @@
 using System.Diagnostics;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -53,8 +53,8 @@ public class NativeFrameEvaluationTests : BaseDebugTestFixture {
         var sleeperFrame = GetTopSourceFrame(sleeperThreadId);
 
         var watch = Stopwatch.StartNew();
-        var mainFailure = Assert.Throws<ProtocolException>(() => Host.SendRequestSync(new EvaluateRequest() { Expression = "sample.Name", FrameId = mainFrame.Id }));
-        var sleeperFailure = Assert.Throws<ProtocolException>(() => Host.SendRequestSync(new EvaluateRequest() { Expression = "System.Environment.TickCount", FrameId = sleeperFrame.Id }));
+        var mainFailure = Assert.Throws<ProtocolException>(() => Host.SendRequestSync(new EvaluateArguments() { Expression = "sample.Name", FrameId = mainFrame.Id }));
+        var sleeperFailure = Assert.Throws<ProtocolException>(() => Host.SendRequestSync(new EvaluateArguments() { Expression = "System.Environment.TickCount", FrameId = sleeperFrame.Id }));
         watch.Stop();
 
         Assert.Multiple(() => {
@@ -70,7 +70,7 @@ public class NativeFrameEvaluationTests : BaseDebugTestFixture {
         var (mainThreadId, _) = PauseInNativeCode();
 
         var watch = Stopwatch.StartNew();
-        var scopes = Host.SendRequestSync(new ScopesRequest() { FrameId = GetTopSourceFrame(mainThreadId).Id }).Scopes;
+        var scopes = Host.SendRequestSync<ScopesResponse>(new ScopesArguments() { FrameId = GetTopSourceFrame(mainThreadId).Id }).Scopes;
         Assert.That(scopes, Is.Not.Empty);
         var locals = GetVariables(scopes[0].VariablesReference).ToDictionary(it => it.Name.Split(' ')[0], it => it.Value);
         watch.Stop();
@@ -93,7 +93,7 @@ public class NativeFrameEvaluationTests : BaseDebugTestFixture {
         PauseUntilAccepted(firstThreadId);
         WaitForStopped();
 
-        var threads = Host.SendRequestSync(new ThreadsRequest()).Threads;
+        var threads = Host.SendRequestSync<ThreadsResponse>(new ThreadsArguments()).Threads;
         TestContext.Out.WriteLine($"threads: {string.Join(", ", threads.Select(it => $"{it.Id} '{it.Name}'"))}");
         var sleeper = threads.First(it => it.Name.Contains("sleeper", StringComparison.Ordinal));
         var main = threads.First(it => it.Id != sleeper.Id);
@@ -102,8 +102,8 @@ public class NativeFrameEvaluationTests : BaseDebugTestFixture {
     // The frame the evaluation runs in: the innermost one with source. The frame on top of it differs by platform - on
     // Windows the thread's blocking call shows as a '[Native Frame]' (the P/Invoke stub) that no evaluation can use,
     // on macOS and Linux the managed caller is listed first - and the state that matters is the thread's, not the frame's
-    private Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages.StackFrame GetTopSourceFrame(int threadId) {
-        var frames = Host.SendRequestSync(new StackTraceRequest() { ThreadId = threadId }).StackFrames;
+    private DotNet.Debugging.Protocol.Models.StackFrame GetTopSourceFrame(int threadId) {
+        var frames = Host.SendRequestSync<StackTraceResponse>(new StackTraceArguments() { ThreadId = threadId }).StackFrames;
         TestContext.Out.WriteLine($"frames of {threadId}: {string.Join(" | ", frames.Take(4).Select(it => it.Name))}");
         return frames.First(it => it.Source != null);
     }
@@ -112,7 +112,7 @@ public class NativeFrameEvaluationTests : BaseDebugTestFixture {
         var deadline = DateTime.UtcNow.AddSeconds(5);
         while (true) {
             try {
-                Host.SendRequestSync(new PauseRequest() { ThreadId = threadId });
+                Host.SendRequestSync(new PauseArguments() { ThreadId = threadId });
                 return;
             }
             catch (ProtocolException) when (DateTime.UtcNow < deadline) {

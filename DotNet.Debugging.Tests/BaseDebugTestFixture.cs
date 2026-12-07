@@ -2,12 +2,13 @@ using System.Collections.Concurrent;
 using System.IO.Pipes;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using DotNet.Debugging.Adapter;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
-using Newtonsoft.Json.Linq;
+using DotNet.Debugging.Protocol;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
-using DapExceptionFilterOptions = Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages.ExceptionFilterOptions;
+using DapExceptionFilterOptions = DotNet.Debugging.Protocol.Models.ExceptionFilterOptions;
 
 namespace DotNet.Debugging.Tests;
 
@@ -20,11 +21,10 @@ public abstract class BaseDebugTestFixture {
     protected string ProgramFilePath { get; private set; } = null!;
     protected string ProgramPath { get; private set; } = null!;
 
-    protected DebugProtocolHost Host { get; private set; } = null!;
+    protected ProtocolEndpoint Host { get; private set; } = null!;
     // What the adapter answered to 'initialize'
     protected InitializeResponse Capabilities { get; private set; } = null!;
 
-    private DebugSession debugSession = null!;
     private AnonymousPipeServerStream hostInput = null!;
     private AnonymousPipeServerStream hostOutput = null!;
     private AnonymousPipeClientStream adapterInput = null!;
@@ -113,13 +113,21 @@ public abstract class BaseDebugTestFixture {
         hostOutput = new AnonymousPipeServerStream(PipeDirection.In);
         adapterOutput = new AnonymousPipeClientStream(PipeDirection.Out, hostOutput.ClientSafePipeHandle);
 
-        debugSession = new DebugSession(adapterInput, adapterOutput);
-        debugSession.Start();
+        var debugSession = new DebugSession(adapterInput, adapterOutput);
+        _ = debugSession.Protocol.RunAsync();
 
-        Host = new DebugProtocolHost(hostInput, hostOutput);
-        Host.EventReceived += OnEventReceived;
-        Host.Run();
-        Capabilities = Host.SendRequestSync(new InitializeRequest() {
+        Host = new ProtocolEndpoint(hostOutput, hostInput);
+        Host.AddEventHandler<InitializedEvent>(OnEventReceived);
+        Host.AddEventHandler<StoppedEvent>(OnEventReceived);
+        Host.AddEventHandler<OutputEvent>(OnEventReceived);
+        Host.AddEventHandler<ThreadEvent>(OnEventReceived);
+        Host.AddEventHandler<ModuleEvent>(OnEventReceived);
+        Host.AddEventHandler<BreakpointEvent>(OnEventReceived);
+        Host.AddEventHandler<ProcessEvent>(OnEventReceived);
+        Host.AddEventHandler<ExitedEvent>(OnEventReceived);
+        Host.AddEventHandler<TerminatedEvent>(OnEventReceived);
+        _ = Host.RunAsync();
+        Capabilities = Host.SendRequestSync<InitializeResponse>(new InitializeArguments() {
             AdapterID = "meteor-v2",
             LinesStartAt1 = true,
             ColumnsStartAt1 = true,
@@ -131,7 +139,7 @@ public abstract class BaseDebugTestFixture {
         // A session the test already disconnected answers no further requests, so the wait is bounded
         var disconnect = Task.Run(() => {
             try {
-                Host.SendRequestSync(new DisconnectRequest() { TerminateDebuggee = true });
+                Host.SendRequestSync(new DisconnectArguments() { TerminateDebuggee = true });
             }
             catch { /* the session may be terminated already */ }
         });
@@ -148,10 +156,7 @@ public abstract class BaseDebugTestFixture {
         eventQueue.Dispose();
     }
 
-    private void OnEventReceived(object? sender, EventReceivedEventArgs args) {
-        if (args.Body is not DebugEvent debugEvent)
-            return;
-
+    private void OnEventReceived(DebugEvent debugEvent) {
         receivedEvents.Enqueue(debugEvent);
         try {
             eventQueue.Add(debugEvent);
@@ -161,37 +166,35 @@ public abstract class BaseDebugTestFixture {
         }
     }
 
-    /// <summary>Launches the program. 'properties' are added to the launch configuration.</summary>
-    protected void Launch(bool stopAtEntry = false, bool justMyCode = true, Dictionary<string, JToken>? properties = null) {
-        var launchRequest = new LaunchRequest();
-        launchRequest.ConfigurationProperties = new Dictionary<string, JToken> {
+    // Launches the program. 'properties' are added to the launch configuration.
+    protected void Launch(bool stopAtEntry = false, bool justMyCode = true, JsonObject? properties = null) {
+        var configuration = new JsonObject {
             ["program"] = ProgramPath,
             ["stopAtEntry"] = stopAtEntry,
             ["justMyCode"] = justMyCode,
         };
-        foreach (var (key, value) in properties ?? new Dictionary<string, JToken>())
-            launchRequest.ConfigurationProperties[key] = value;
+        // A node belongs to one object only, so the ones of the caller are copied
+        foreach (var (key, value) in properties ?? new JsonObject())
+            configuration[key] = value?.DeepClone();
 
-        Host.SendRequestSync(launchRequest);
+        Host.SendRequestSync(new LaunchArguments() { ConfigurationProperties = ToConfigurationProperties(configuration) });
     }
-    /// <summary>
-    /// Attaches to a process started outside the debugger. The attach itself is deferred until
-    /// 'ConfigurationDone', the same as a launch.
-    /// </summary>
+    // Attaches to a process started outside the debugger. The attach itself is deferred until
+    // 'ConfigurationDone', the same as a launch.
     protected void Attach(int processId, bool justMyCode = true) {
-        var attachRequest = new AttachRequest();
-        attachRequest.ConfigurationProperties = new Dictionary<string, JToken> {
+        var configuration = new JsonObject {
             ["processId"] = processId,
             ["justMyCode"] = justMyCode,
         };
-        Host.SendRequestSync(attachRequest);
+        Host.SendRequestSync(new AttachArguments() { ConfigurationProperties = ToConfigurationProperties(configuration) });
     }
-    /// <summary>
-    /// Starts the debuggee outside the debugger, for the attach tests, and counts what it prints. Only
-    /// a launched program has its streams redirected into the adapter, so an attached one's output
-    /// arrives here rather than as OutputEvents - which is what lets a test tell a process that is
-    /// really suspended from one that is only reported as such.
-    /// </summary>
+    protected static Dictionary<string, JsonElement> ToConfigurationProperties(JsonObject configuration) {
+        return configuration.Deserialize<Dictionary<string, JsonElement>>()!;
+    }
+    // Starts the debuggee outside the debugger, for the attach tests, and counts what it prints. Only
+    // a launched program has its streams redirected into the adapter, so an attached one's output
+    // arrives here rather than as OutputEvents - which is what lets a test tell a process that is
+    // really suspended from one that is only reported as such.
     protected Debuggee StartDebuggee() {
         var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("dotnet", ProgramPath) {
             RedirectStandardOutput = true,
@@ -234,7 +237,7 @@ public abstract class BaseDebugTestFixture {
             }
         }
 
-        /// <summary>How many lines the debuggee printed during the given window. Zero means suspended.</summary>
+        // How many lines the debuggee printed during the given window. Zero means suspended.
         public int CountPrintedDuring(TimeSpan window) {
             var before = PrintedLines;
             System.Threading.Thread.Sleep(window);
@@ -255,7 +258,7 @@ public abstract class BaseDebugTestFixture {
     }
 
     protected List<Breakpoint> SetBreakpoints(params SourceBreakpoint[] breakpoints) {
-        var response = Host.SendRequestSync(new SetBreakpointsRequest() {
+        var response = Host.SendRequestSync<SetBreakpointsResponse>(new SetBreakpointsArguments() {
             Source = new Source() { Path = ProgramFilePath },
             Breakpoints = breakpoints.ToList(),
         });
@@ -265,7 +268,7 @@ public abstract class BaseDebugTestFixture {
         return SetBreakpoints(lines.Select(line => new SourceBreakpoint() { Line = line }).ToArray());
     }
     protected List<Breakpoint> SetExceptionBreakpoints(string[] filters, params (string FilterId, string? Condition)[] filterOptions) {
-        var response = Host.SendRequestSync(new SetExceptionBreakpointsRequest() {
+        var response = Host.SendRequestSync<SetExceptionBreakpointsResponse>(new SetExceptionBreakpointsArguments() {
             Filters = filters.ToList(),
             FilterOptions = filterOptions.Select(it => new DapExceptionFilterOptions() {
                 FilterId = it.FilterId,
@@ -275,21 +278,21 @@ public abstract class BaseDebugTestFixture {
         return response.Breakpoints ?? new List<Breakpoint>();
     }
     protected void ConfigurationDone() {
-        Host.SendRequestSync(new ConfigurationDoneRequest());
+        Host.SendRequestSync(new ConfigurationDoneArguments());
     }
     protected void Continue(int threadId) {
-        Host.SendRequestSync(new ContinueRequest() { ThreadId = threadId });
+        Host.SendRequestSync(new ContinueArguments() { ThreadId = threadId });
     }
 
-    /// <summary>Launches the program with a breakpoint at the marker line and returns the stopped thread.</summary>
-    protected int LaunchToMarker(string marker = "marker:stop", bool justMyCode = true, Dictionary<string, JToken>? properties = null) {
+    // Launches the program with a breakpoint at the marker line and returns the stopped thread.
+    protected int LaunchToMarker(string marker = "marker:stop", bool justMyCode = true, JsonObject? properties = null) {
         Launch(justMyCode: justMyCode, properties: properties);
         SetBreakpoints(GetMarkerLine(marker));
         ConfigurationDone();
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         return stopped.ThreadId!.Value;
     }
-    /// <summary>Launches with the given exception filters active, the way a client ticks the checkboxes.</summary>
+    // Launches with the given exception filters active, the way a client ticks the checkboxes.
     protected void LaunchWithExceptionFilters(params string[] filters) {
         Launch();
         SetExceptionBreakpoints(filters, filters.Select(it => (it, (string?)null)).ToArray());
@@ -297,18 +300,18 @@ public abstract class BaseDebugTestFixture {
     }
 
     protected StackFrame StepIn(int threadId) {
-        Host.SendRequestSync(new StepInRequest() { ThreadId = threadId });
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Step);
+        Host.SendRequestSync(new StepInArguments() { ThreadId = threadId });
+        var stopped = WaitForStopped(StoppedReason.Step);
         return GetTopStackFrame(stopped.ThreadId!.Value);
     }
     protected StackFrame StepOver(int threadId) {
-        Host.SendRequestSync(new NextRequest() { ThreadId = threadId });
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Step);
+        Host.SendRequestSync(new NextArguments() { ThreadId = threadId });
+        var stopped = WaitForStopped(StoppedReason.Step);
         return GetTopStackFrame(stopped.ThreadId!.Value);
     }
     protected StackFrame StepOut(int threadId) {
-        Host.SendRequestSync(new StepOutRequest() { ThreadId = threadId });
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Step);
+        Host.SendRequestSync(new StepOutArguments() { ThreadId = threadId });
+        var stopped = WaitForStopped(StoppedReason.Step);
         return GetTopStackFrame(stopped.ThreadId!.Value);
     }
 
@@ -322,17 +325,15 @@ public abstract class BaseDebugTestFixture {
         }
         throw new TimeoutException($"Timed out waiting for the '{typeof(TEvent).Name}' event. Events received so far: {DescribeReceivedEvents()}");
     }
-    /// <summary>
-    /// The next stop of the debuggee, required to have the expected reason. A stop for another reason
-    /// fails the test right away rather than being skipped into a timeout.
-    /// </summary>
-    protected StoppedEvent WaitForStopped(StoppedEvent.ReasonValue? reason = null) {
+    // The next stop of the debuggee, required to have the expected reason. A stop for another reason
+    // fails the test right away rather than being skipped into a timeout.
+    protected StoppedEvent WaitForStopped(StoppedReason? reason = null) {
         var stopped = WaitForEvent<StoppedEvent>();
         if (reason != null && stopped.Reason != reason)
             Assert.Fail($"The debuggee stopped with reason '{stopped.Reason}' instead of '{reason}': {stopped.Text}");
         return stopped;
     }
-    /// <summary>Continues through every stop until the debuggee exits, returning the stops in order.</summary>
+    // Continues through every stop until the debuggee exits, returning the stops in order.
     protected List<StoppedEvent> CollectStopsUntilExit(Action<StoppedEvent>? onStopped = null) {
         var stops = new List<StoppedEvent>();
         while (true) {
@@ -348,15 +349,13 @@ public abstract class BaseDebugTestFixture {
             Continue(stopped.ThreadId!.Value);
         }
     }
-    /// <summary>
-    /// The first thread of an attached debuggee, which is the point a client can do anything with it.
-    /// 'PerformAttach' is fire-and-forget, so the attach is still landing when 'ConfigurationDone'
-    /// returns and there is nothing to act on until this answers.
-    /// </summary>
+    // The first thread of an attached debuggee, which is the point a client can do anything with it.
+    // 'PerformAttach' is fire-and-forget, so the attach is still landing when 'ConfigurationDone'
+    // returns and there is nothing to act on until this answers.
     protected int WaitForFirstThread(int timeoutMs = 30000) {
         var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
         while (DateTime.UtcNow < deadline) {
-            var threads = Host.SendRequestSync(new ThreadsRequest()).Threads;
+            var threads = Host.SendRequestSync<ThreadsResponse>(new ThreadsArguments()).Threads;
             if (threads.Count > 0)
                 return threads[0].Id;
 
@@ -371,23 +370,23 @@ public abstract class BaseDebugTestFixture {
         return frames[0];
     }
     protected List<StackFrame> GetStackFrames(int threadId) {
-        return Host.SendRequestSync(new StackTraceRequest() { ThreadId = threadId }).StackFrames;
+        return Host.SendRequestSync<StackTraceResponse>(new StackTraceArguments() { ThreadId = threadId }).StackFrames;
     }
     protected List<Variable> GetLocalVariables(int threadId) {
         var frame = GetTopStackFrame(threadId);
-        var scopes = Host.SendRequestSync(new ScopesRequest() { FrameId = frame.Id });
+        var scopes = Host.SendRequestSync<ScopesResponse>(new ScopesArguments() { FrameId = frame.Id });
         Assert.That(scopes.Scopes, Is.Not.Empty);
         return GetVariables(scopes.Scopes[0].VariablesReference);
     }
     protected List<Variable> GetVariables(int variablesReference) {
-        return Host.SendRequestSync(new VariablesRequest() { VariablesReference = variablesReference }).Variables;
+        return Host.SendRequestSync<VariablesResponse>(new VariablesArguments() { VariablesReference = variablesReference }).Variables;
     }
     protected EvaluateResponse Evaluate(string expression, int threadId) {
         var frame = GetTopStackFrame(threadId);
-        return Host.SendRequestSync(new EvaluateRequest() { Expression = expression, FrameId = frame.Id });
+        return Host.SendRequestSync<EvaluateResponse>(new EvaluateArguments() { Expression = expression, FrameId = frame.Id });
     }
     protected ExceptionInfoResponse GetExceptionInfo(int threadId) {
-        return Host.SendRequestSync(new ExceptionInfoRequest() { ThreadId = threadId });
+        return Host.SendRequestSync<ExceptionInfoResponse>(new ExceptionInfoArguments() { ThreadId = threadId });
     }
 
     // Consecutive duplicates are collapsed ('Output x12'), the interesting shape of the stream stays visible

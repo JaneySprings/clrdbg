@@ -1,4 +1,4 @@
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
@@ -35,7 +35,7 @@ public class BreakpointCornerTests : BaseDebugTestFixture {
         var bound = WaitForEvent<BreakpointEvent>(it => it.Breakpoint.Verified);
         Assert.That(bound.Breakpoint.Line, Is.EqualTo(GetMarkerLine("marker:lambda")), "The breakpoint snaps to the next line with code");
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:lambda")));
     }
 
@@ -48,11 +48,11 @@ public class BreakpointCornerTests : BaseDebugTestFixture {
         ConfigurationDone();
 
         for (var i = 0; i < 3; i++) {
-            var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+            var stopped = WaitForStopped(StoppedReason.Breakpoint);
             Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:lambda")));
             Continue(stopped.ThreadId!.Value);
         }
-        var endStopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var endStopped = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(endStopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:end")));
     }
 
@@ -67,7 +67,7 @@ public class BreakpointCornerTests : BaseDebugTestFixture {
         var bound = WaitForEvent<BreakpointEvent>(it => it.Breakpoint.Verified);
         Assert.That(bound.Breakpoint.Line, Is.EqualTo(GetMarkerLine("marker:afterBlank")));
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         var frame = GetTopStackFrame(stopped.ThreadId!.Value);
         Assert.That(frame.Line, Is.EqualTo(GetMarkerLine("marker:afterBlank")));
         Assert.That(Evaluate("a", stopped.ThreadId!.Value).Result, Is.EqualTo("12"), "The stop is inside the lambda");
@@ -79,14 +79,14 @@ public class BreakpointCornerTests : BaseDebugTestFixture {
         SetBreakpoints(GetMarkerLine("marker:loop"), GetMarkerLine("marker:end"));
         ConfigurationDone();
 
-        var stopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var stopped = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(stopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:loop")));
 
         // Replacing the file's breakpoints drops the loop one; the remaining iterations must run through
         SetBreakpoints(GetMarkerLine("marker:end"));
         Continue(stopped.ThreadId!.Value);
 
-        var endStopped = WaitForStopped(StoppedEvent.ReasonValue.Breakpoint);
+        var endStopped = WaitForStopped(StoppedReason.Breakpoint);
         Assert.That(GetTopStackFrame(endStopped.ThreadId!.Value).Line, Is.EqualTo(GetMarkerLine("marker:end")));
     }
 }

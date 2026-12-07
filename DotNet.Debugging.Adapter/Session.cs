@@ -1,13 +1,14 @@
-using DotNet.Debugging.Adapter.Extensions;
 using DotNet.Debugging.Common.Interop;
 using DotNet.Debugging.Common.Logging;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
+using DotNet.Debugging.Protocol;
+using DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter;
 
-public abstract class Session : DebugAdapterBase, IProcessLogger {
+public abstract class Session : IProcessLogger {
     private readonly CurrentClassLogger logger;
+
+    public ProtocolEndpoint Protocol { get; }
 
     protected Session(Stream input, Stream output) {
         Console.SetError(TextWriter.Null);
@@ -15,14 +16,11 @@ public abstract class Session : DebugAdapterBase, IProcessLogger {
         Console.SetIn(TextReader.Null);
 
         logger = new CurrentClassLogger(nameof(DebugSession));
-        InitializeProtocolClient(input, output);
+        Protocol = new ProtocolEndpoint(input, output);
+        Protocol.OnMessageLogged(LogMessage);
+        Protocol.OnUnhandledException(LogError);
     }
 
-    public void Start() {
-        Protocol.LogMessage += LogMessage;
-        Protocol.DispatcherError += LogError;
-        Protocol.Run();
-    }
     public T Invoke<T>(Func<T> handler) {
         try {
             return handler.Invoke();
@@ -31,39 +29,35 @@ public abstract class Session : DebugAdapterBase, IProcessLogger {
             if (ex is ProtocolException)
                 throw;
             CurrentSessionLogger.Error($"[Handled] {ex.ToString()}");
-            throw Session.GetProtocolException(ex.Message);
+            throw new ProtocolException(ex.Message);
         }
     }
 
     protected abstract void OnEmergencyStopReceived();
     protected abstract bool OnTraceMessageReceived();
     public void OnOutputDataReceived(string stdout) {
-        SendMessageEvent(OutputEvent.CategoryValue.Stdout, stdout);
+        SendMessageEvent(OutputCategory.Stdout, stdout);
     }
     public void OnErrorDataReceived(string stderr) {
-        SendMessageEvent(OutputEvent.CategoryValue.Stderr, stderr);
+        SendMessageEvent(OutputCategory.Stderr, stderr);
     }
     public void OnDebugDataReceived(string debug) {
-        SendMessageEvent(OutputEvent.CategoryValue.Console, debug);
+        SendMessageEvent(OutputCategory.Console, debug);
     }
     public void OnImportantDataReceived(string message) {
-        SendMessageEvent(OutputEvent.CategoryValue.Important, message);
+        SendMessageEvent(OutputCategory.Important, message);
     }
 
-    private void SendMessageEvent(OutputEvent.CategoryValue category, string message) {
-        Protocol.TrySendEvent(new OutputEvent(message.Trim() + Environment.NewLine) { Category = category });
+    private void SendMessageEvent(OutputCategory category, string message) {
+        Protocol.SendEvent(new OutputEvent { Category = category, Output = message.Trim() + Environment.NewLine });
     }
-    private void LogMessage(object? sender, LogEventArgs args) {
-        logger.Debug(args.Message);
+    private void LogMessage(string message) {
+        logger.Debug(message);
         if (OnTraceMessageReceived())
-            OnDebugDataReceived(args.Message);
+            OnDebugDataReceived(message);
     }
-    private void LogError(object? sender, DispatcherErrorEventArgs args) {
-        logger.Error(args.Exception);
+    private void LogError(Exception exception) {
+        logger.Error(exception);
         OnEmergencyStopReceived();
-    }
-
-    public static ProtocolException GetProtocolException(string message) {
-        return new ProtocolException(message, message.GetHashCode(), message);
     }
 }

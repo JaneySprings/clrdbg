@@ -2,8 +2,7 @@ using System.IO.Pipes;
 using System.Text.Json;
 using DotNet.Debugging.Engine.Enums;
 using DotNet.Debugging.Engine.Models;
-using Microsoft.VisualStudio.Shared.VSCodeDebugProtocol.Messages;
-using LaunchRequest = DotNet.Debugging.Engine.Models.LaunchRequest;
+using DotNet.Debugging.Protocol.Models;
 
 namespace DotNet.Debugging.Adapter.Terminal;
 
@@ -25,18 +24,18 @@ public class TerminalLauncher : IDisposable {
         abortSource = new CancellationTokenSource();
     }
 
-    public RunInTerminalRequest CreateRunInTerminalRequest(ConsoleType console, string title) {
+    public RunInTerminalArguments CreateRunInTerminalRequest(ConsoleType console, string title) {
         var executablePath = Environment.ProcessPath ?? throw new InvalidOperationException("The path of the debugger executable could not be determined");
         var arguments = new List<string>() { executablePath };
         if (Path.GetFileNameWithoutExtension(executablePath).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
             arguments.Add(typeof(TerminalLauncher).Assembly.Location);
 
         arguments.Add($"{Program.ConnectionOption}{ConnectionPath}");
-        return new RunInTerminalRequest() {
+        return new RunInTerminalArguments() {
             Title = title,
-            Arguments = arguments,
-            Kind = console == ConsoleType.ExternalTerminal ? RunInTerminalArguments.KindValue.External : RunInTerminalArguments.KindValue.Integrated,
-            Cwd = Path.GetDirectoryName(executablePath),
+            Args = arguments,
+            Kind = console == ConsoleType.ExternalTerminal ? RunInTerminalKind.External : RunInTerminalKind.Integrated,
+            Cwd = Path.GetDirectoryName(executablePath) ?? string.Empty,
         };
     }
     public int LaunchProgram(LaunchRequest launchRequest) {
