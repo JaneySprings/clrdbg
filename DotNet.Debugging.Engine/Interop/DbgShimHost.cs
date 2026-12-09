@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using DotNet.Debugging.CorApi;
 using DotNet.Debugging.Engine.Models;
+using Microsoft.Win32.SafeHandles;
 
 namespace DotNet.Debugging.Engine.Interop;
 
@@ -17,10 +18,11 @@ internal static class DbgShimHost {
     // moment the callback returns. On Unix the runtime then marks itself debugger-attached and blocks again until the
     // debugger continues, so a late attach is harmless - but on Windows nothing holds it, and a debuggee that finishes
     // quickly can be exiting by the time a post-callback DebugActiveProcess reaches it (E_ACCESSDENIED).
-    // The registration is made synchronously, so a caller can resume a suspended runtime right after this returns its task;
-    // a caller that then cannot resume it cancels the wait, which withdraws the registration
-    public static async Task AttachAsync(int processId, Action<ICorDebug> attach, CancellationToken cancellationToken = default) {
-        if (runtimeStartupRegistration != null)
+    // 'resume' lets a process run that was created suspended. It is called before this returns its task, at the point where
+    // the startup of the runtime can no longer be missed; cancelling the wait withdraws the registration
+    public static async Task AttachAsync(int processId, Action<ICorDebug> attach, Action? resume = null, CancellationToken cancellationToken = default) {
+        // A registration that was cancelled a moment ago is withdrawn on another thread
+        if (!SpinWait.SpinUntil(() => runtimeStartupRegistration == null, TimeSpan.FromSeconds(5)))
             throw new InvalidOperationException("A runtime startup registration is already in progress");
 
         // The continuation must leave dbgshim's helper thread: 'UnregisterForRuntimeStartup' below waits for that thread to finish
@@ -28,6 +30,18 @@ internal static class DbgShimHost {
         var unregisterToken = IntPtr.Zero;
         try {
             runtimeStartupRegistration = registration;
+            // On Windows dbgshim looks into a process the moment it is registered for, and one that has not run yet has
+            // nothing to look into: Windows says so in a way dbgshim tries again on, Wine in a way it gives up on. So such
+            // a process is resumed first, with the event its runtime signals at startup in hand, and registered for when
+            // that event has come: the runtime waits for the debugger from then on
+            if (resume != null && OperatingSystem.IsWindows()) {
+                Marshal.ThrowExceptionForHR(DbgShim.GetStartupNotificationEvent(checked((uint)processId), out var startupHandle));
+                using var startup = new ManualResetEvent(false) { SafeWaitHandle = new SafeWaitHandle(startupHandle, ownsHandle: true) };
+                resume.Invoke();
+                resume = null;
+                await Task.Run(() => WaitHandle.WaitAny(new[] { startup, cancellationToken.WaitHandle })).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
             int result;
             unsafe {
                 result = DbgShim.RegisterForRuntimeStartup(checked((uint)processId), &OnRuntimeStartup, 0, out unregisterToken);
@@ -39,6 +53,7 @@ internal static class DbgShimHost {
                     Marshal.GetExceptionForHR(result));
             }
 
+            resume?.Invoke();
             using var cancellation = cancellationToken.Register(() => registration.Completion.TrySetCanceled(cancellationToken));
             await registration.Completion.Task.ConfigureAwait(false);
         }

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using DotNet.Debugging.CorApi;
@@ -19,8 +18,6 @@ namespace DotNet.Debugging.Engine;
 // An ICorDebug based debugger for .NET (Core) processes. Every request and every runtime callback is handled
 // under one lock, in the order they arrive, so the debuggee state a request sees is never stale
 public partial class ManagedDebugger {
-    // Makes the runtime of a spawned debuggee wait for a diagnostics client, so the attach lands before any managed code runs
-    public const string DiagnosticPortSuspendVariable = "DOTNET_DefaultDiagnosticPortSuspend";
     internal const string CoreLibraryName = "System.Private.CoreLib.dll";
 
     private readonly CorDebugManagedCallback callbacks;
@@ -45,7 +42,9 @@ public partial class ManagedDebugger {
     private readonly StepController stepController;
     private ICorDebug? corDebug;
     private ICorDebugProcess? process;
-    private Process? launchedProcess;
+    private DebuggeeProcess? launchedProcess;
+    private Task launchedProcessOutput;
+    private CancellationTokenSource? startupCancellation;
     private StreamWriter? standardInput;
     private ExpressionEvaluator? evaluator;
     private ICorDebugFunctionBreakpoint? entryPointBreakpoint;
@@ -89,6 +88,8 @@ public partial class ManagedDebugger {
     public event Action<StopInfo>? OnStopSkipped;
     public event Action<ExceptionStopInfo>? OnExceptionThrown;
     public event Action<int?>? OnExited;
+    // The debugger has let go of a program it could not attach to, which goes on running
+    public event Action? OnDetached;
     public event Action<int>? OnProcessStarted;
     public event Action<int>? OnThreadStarted;
     public event Action<int>? OnThreadExited;
@@ -119,6 +120,7 @@ public partial class ManagedDebugger {
         variableProvider = new VariableProvider(this, variableManager);
         frameReferenceManager = new FrameReferenceManager();
         stepController = new StepController(this);
+        launchedProcessOutput = Task.CompletedTask;
         FuncEval = new FuncEvalRunner(WaitForEvalEventAsync);
 
         callbacks.OnAnyEvent += QueueEvent;
@@ -143,15 +145,17 @@ public partial class ManagedDebugger {
     public async Task LaunchAsync(LaunchRequest launchRequest) {
         DebuggerLoggingService.LogMessage($"Launching program: {launchRequest.Program} {string.Join(' ', launchRequest.Arguments)}");
         EnsureNotStarted();
-        if (launchRequest.Console == ConsoleType.InternalConsole)
-            await LaunchProcessAsync(launchRequest);
-        else
-            await LaunchInTerminalAsync(launchRequest);
+        stopAtEntryPending = launchRequest.StopAtEntry;
+        // The program is created suspended and resumed where the startup of its runtime cannot be missed any more,
+        // so the attach lands before any managed code runs
+        launchedProcess = launchRequest.Console == ConsoleType.InternalConsole ? StartProcess(launchRequest) : await StartProcessInTerminalAsync(launchRequest);
+        DebuggerLoggingService.LogMessage($"Process created suspended with PID: {launchedProcess.Id}");
+        AttachWhenRuntimeStarts(launchedProcess);
     }
-    public async Task AttachAsync(int processId) {
+    public void Attach(int processId) {
+        DebuggerLoggingService.LogMessage($"Attaching to process: {processId}");
         EnsureNotStarted();
-        await AttachToProcessAsync(processId, launchRequest: null);
-        OnProcessStarted?.Invoke(processId);
+        AttachWhenRuntimeStarts(DebuggeeProcess.Find(processId));
     }
     // The transport is set up first, 'onListenerReady' then lets the host launch the on-device app so it can connect back,
     // and the attach is initiated last
@@ -185,8 +189,7 @@ public partial class ManagedDebugger {
     // For a short while after an attach has landed ICorDebug reports the process as not running while the debuggee is plainly still
     // executing - it is working through the synthetic attach events. The state clears in a moment, so a client that wants the pause can ask again
     public void Pause(int threadId) {
-        ArgumentNullException.ThrowIfNull(process);
-        if (!IsRunning)
+        if (process == null || !IsRunning)
             throw new InvalidOperationException("The program is not running, so it cannot be paused: it has either stopped already or has not finished starting");
 
         process.Stop(0);
@@ -210,9 +213,10 @@ public partial class ManagedDebugger {
         }
         return threads.ContainsKey(requestedThreadId) ? requestedThreadId : threads.Keys.FirstOrDefault(requestedThreadId);
     }
-    // A line of console input collected by the client while the debuggee runs, written to its standard input
+    // A line of console input collected by the client, written to the standard input of a launched program while it
+    // runs: also before its runtime has started, and for a program that never starts one
     public bool WriteStandardInput(string text) {
-        if (standardInput == null)
+        if (standardInput == null || process != null && !IsRunning)
             return false;
         try {
             standardInput.WriteLine(text);
@@ -559,101 +563,95 @@ public partial class ManagedDebugger {
         }
     }
 
-    private async Task LaunchProcessAsync(LaunchRequest launchRequest) {
-        var startInfo = new ProcessStartInfo {
-            FileName = launchRequest.Program,
-            WorkingDirectory = launchRequest.WorkingDirectory ?? Environment.CurrentDirectory,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = true,
-        };
-        foreach (var argument in launchRequest.Arguments)
-            startInfo.ArgumentList.Add(argument);
-        foreach (var (key, value) in launchRequest.Environment)
-            startInfo.Environment[key] = value;
-        // The runtime waits for a diagnostics client before starting, so the attach lands before any managed code runs.
-        // Set last, whatever the configuration says; it is taken back out of the debuggee's environment before the
-        // runtime is resumed, so the processes the debuggee starts do not inherit it (see 'ResumeLaunchedRuntimeAsync')
-        startInfo.Environment[DiagnosticPortSuspendVariable] = "1";
-
-        var started = Process.Start(startInfo) ?? throw new InvalidOperationException("The process could not be started");
-        launchedProcess = started;
-        standardInput = started.StandardInput;
-        _ = Task.Run(() => PumpOutputAsync(started.StandardOutput, isError: false));
-        _ = Task.Run(() => PumpOutputAsync(started.StandardError, isError: true));
-        DebuggerLoggingService.LogMessage($"Process created suspended with PID: {started.Id}");
-
-        stopAtEntryPending = launchRequest.StopAtEntry;
-        await AttachToProcessAsync(started.Id, launchRequest);
-        OnProcessStarted?.Invoke(started.Id);
+    private DebuggeeProcess StartProcess(LaunchRequest launchRequest) {
+        var debuggee = DebuggeeProcess.Start(launchRequest.Program, launchRequest.Arguments, launchRequest.WorkingDirectory, launchRequest.Environment, redirectStreams: true);
+        standardInput = debuggee.StandardInput;
+        launchedProcessOutput = Task.WhenAll(
+            Task.Run(() => PumpOutputAsync(debuggee.StandardOutput!, isError: false)),
+            Task.Run(() => PumpOutputAsync(debuggee.StandardError!, isError: true)));
+        return debuggee;
     }
-    private async Task LaunchInTerminalAsync(LaunchRequest launchRequest) {
+    private async Task<DebuggeeProcess> StartProcessInTerminalAsync(LaunchRequest launchRequest) {
         var handler = OnTerminalLaunchRequested ?? throw new InvalidOperationException("Launching in a terminal requires an 'OnTerminalLaunchRequested' subscriber");
         // The handler blocks on the client's response, which must not happen on the thread dispatching requests
         await Task.Run(() => handler.Invoke(launchRequest));
         var processId = launchRequest.ProcessId ?? throw new InvalidOperationException("The terminal launch did not provide the id of the started process");
-        stopAtEntryPending = launchRequest.StopAtEntry;
-        await AttachToProcessAsync(processId, launchRequest);
-        OnProcessStarted?.Invoke(processId);
+        var resume = launchRequest.Resume ?? throw new InvalidOperationException("The terminal launch did not provide the way to resume the started process");
+        return DebuggeeProcess.Find(processId, resume);
     }
-    // 'launchRequest' is the launch that parked the debuggee with DOTNET_DefaultDiagnosticPortSuspend, null for an attach.
-    // A launched runtime has to be resumed, and the variable is taken back out of its environment first. An attach target
-    // may have been started that way by someone else, so the resume is attempted and its failure ignored: a running
-    // runtime refuses it, and its environment is its own
-    private async Task AttachToProcessAsync(int processId, LaunchRequest? launchRequest) {
-        DebuggerLoggingService.LogMessage($"Attaching to process: {processId}");
-        // The registration is made before the runtime is resumed, so the startup notification is not missed
-        using var attachCancellation = new CancellationTokenSource();
-        var attachTask = DbgShimHost.AttachAsync(processId, target => AttachToRuntime(target, processId), attachCancellation.Token);
-        try {
-            if (launchRequest == null) {
-                // Not awaited. A running attach target does not need the resume, and its diagnostics server may not answer it
-                // until the attach is continued: another client's session (dotnet-counters) enabling managed EventSources on the
-                // server thread is parked by this very attach. Waiting for the resume would hold the lock the attach events are
-                // continued under. A parked target has no startup to report until it is resumed, so the attach waits for it anyway
-                _ = ResumeAttachTargetAsync(processId);
-            }
-            else {
-                launchRequest.Environment.TryGetValue(DiagnosticPortSuspendVariable, out var configuredValue);
-                await DiagnosticsClientHelper.ResumeLaunchedRuntimeAsync(processId, configuredValue);
-            }
-        }
-        catch {
-            // The runtime stays parked and its startup never comes: the registration is withdrawn, or it would
-            // refuse every later attach made from this process
-            attachCancellation.Cancel();
-            try {
-                await attachTask;
-            }
-            catch (Exception attachException) {
-                DebuggerLoggingService.LogMessage($"The attach was withdrawn: {attachException.Message}");
-            }
-            throw;
-        }
-        await attachTask;
-        DebuggerLoggingService.LogMessage($"Attached to process: {processId}");
-        ProcessId = processId;
+    // The caller is answered as soon as the registration is made. The runtime is attached to when it starts, which a host
+    // may do late and a program that only starts the real one never does: until then the session can be stopped like any
+    // other
+    private void AttachWhenRuntimeStarts(DebuggeeProcess debuggee) {
+        var cancellation = new CancellationTokenSource();
+        startupCancellation = cancellation;
+        var registration = DbgShimHost.AttachAsync(debuggee.Id, target => AttachToRuntime(target, debuggee.Id, cancellation.Token), debuggee.Resume, cancellation.Token);
+        _ = Task.Run(() => WaitForRuntimeAsync(debuggee, registration, cancellation.Token));
     }
-    private static async Task ResumeAttachTargetAsync(int processId) {
+    // A program ends the session when it exits without its runtime having been attached to: it is not a .NET program,
+    // its host could not start a runtime, or it only starts the real program in another process
+    private async Task WaitForRuntimeAsync(DebuggeeProcess debuggee, Task registration, CancellationToken cancellationToken) {
+        var reason = "The program has exited without starting a .NET runtime in its process, so there was nothing to debug.";
         try {
-            await DiagnosticsClientHelper.ResumeRuntimeAsync(processId);
+            if (await Task.WhenAny(registration, debuggee.Exited) == registration) {
+                await registration;
+                DebuggerLoggingService.LogMessage($"Attached to process: {debuggee.Id}");
+                return;
+            }
+            // What the program printed last comes before the news of its exit
+            await Task.WhenAny(launchedProcessOutput, Task.Delay(2000, cancellationToken));
+        }
+        catch (OperationCanceledException) {
+            return;
         }
         catch (Exception ex) {
-            DebuggerLoggingService.LogMessage($"Failed to resume the runtime of the attach target (already running?): {ex.Message}");
+            DebuggerLoggingService.LogError("The attach to the program failed", ex);
+            reason = $"The debugger could not attach to the program: {ex.Message}";
+        }
+
+        await syncLock.WaitAsync();
+        try {
+            // The session may have ended meanwhile, and a runtime that did start ends it with its own exit event
+            if (cancellationToken.IsCancellationRequested || process != null)
+                return;
+
+            // A failed attach leaves a launched program running, or waiting for the debugger: that one is ended.
+            // A program that was only attached to goes on
+            if (debuggee == launchedProcess)
+                debuggee.Kill();
+            var hasExited = debuggee.Exited.Wait(2000);
+            Dispose(killLaunchedProcess: false);
+            OnDebugMessage?.Invoke(reason);
+            if (hasExited)
+                OnExited?.Invoke(debuggee.Exited.Result);
+            else
+                OnDetached?.Invoke();
+        }
+        finally {
+            syncLock.Release();
         }
     }
-    // Runs inside dbgshim's runtime startup callback, while the debuggee's runtime is still parked in its startup handshake
-    private void AttachToRuntime(ICorDebug target, int processId) {
-        target.Initialize();
-        target.SetManagedHandler(callbacks);
-        corDebug = target;
-        process = target.DebugActiveProcess(processId, false);
+    // Runs inside dbgshim's runtime startup callback, while the debuggee's runtime is still parked in its startup handshake.
+    // Nobody holds the lock for the runtime to start, so the callback takes it: requests stay out meanwhile, and the
+    // runtime's first events are handled once the attach is in place. A session that ends cancels the wait
+    private void AttachToRuntime(ICorDebug target, int processId, CancellationToken cancellationToken) {
+        syncLock.Wait(cancellationToken);
+        try {
+            cancellationToken.ThrowIfCancellationRequested();
+            target.Initialize();
+            target.SetManagedHandler(callbacks);
+            corDebug = target;
+            process = target.DebugActiveProcess(processId, false);
+            ProcessId = processId;
+            OnProcessStarted?.Invoke(processId);
+        }
+        finally {
+            syncLock.Release();
+        }
     }
     // A debugger drives one debuggee: a second start would replace the native objects of the first
     private void EnsureNotStarted() {
-        if (corDebug != null)
+        if (corDebug != null || startupCancellation != null)
             throw new InvalidOperationException("The debugger is already attached to a debuggee");
     }
     // The debuggee's output is forwarded in raw chunks rather than lines, so an unterminated prompt such as
@@ -685,6 +683,10 @@ public partial class ManagedDebugger {
         exceptionStopThreadId = null;
     }
     private void Dispose(bool killLaunchedProcess) {
+        // First of all: the startup callback must not attach to a debugger that is going away
+        startupCancellation?.Cancel();
+        startupCancellation = null;
+
         foreach (var module in modules.Values)
             module.Dispose();
         modules.Clear();
@@ -714,9 +716,13 @@ public partial class ManagedDebugger {
 
         if (killLaunchedProcess)
             launchedProcess?.Kill();
-        launchedProcess?.Dispose();
         launchedProcess = null;
         standardInput = null;
+    }
+    private int? GetExitCode() {
+        if (launchedProcess != null && launchedProcess.Exited.Wait(2000))
+            return launchedProcess.Exited.Result;
+        return null;
     }
 
     private StackFrameInfo CreateStackFrameInfo(int frameId, ICorDebugFrame frame) {

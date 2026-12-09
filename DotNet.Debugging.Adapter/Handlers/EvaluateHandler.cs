@@ -7,7 +7,7 @@ public partial class DebugSession {
     private EvaluateResponse HandleEvaluateRequest(EvaluateArguments arguments) {
         return Invoke(() => {
             // Console input typed while the debuggee runs is routed into its standard input
-            if (arguments.Context == EvaluateContext.Repl && InvokeDebugger(() => session.IsRunning && session.WriteStandardInput(arguments.Expression)))
+            if (arguments.Context == EvaluateContext.Repl && InvokeDebugger(() => session.WriteStandardInput(arguments.Expression)))
                 return new EvaluateResponse();
 
             var expression = arguments.Expression?.TrimEnd(';');

@@ -1,3 +1,4 @@
+using System.Text;
 using DotNet.Debugging.Adapter.Terminal;
 using DotNet.Debugging.Common;
 
@@ -19,6 +20,9 @@ public class Program {
                     Thread.Sleep(500);
             }
         }
+
+        if (OperatingSystem.IsWindows() && Console.OutputEncoding.CodePage != 0)
+            Console.InputEncoding = Console.OutputEncoding = new UTF8Encoding(false);
 
         var debugSession = new DebugSession(Console.OpenStandardInput(), Console.OpenStandardOutput());
         await debugSession.Protocol.RunAsync();

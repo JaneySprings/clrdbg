@@ -1,17 +1,15 @@
 using System.Text.Json.Nodes;
 using DotNet.Debugging.Adapter;
 using DotNet.Debugging.Adapter.Terminal;
-using DotNet.Debugging.Engine;
 using DotNet.Debugging.Protocol.Models;
 using NUnit.Framework;
 
 namespace DotNet.Debugging.Tests;
 
-// A launched debuggee is parked at startup by DOTNET_DefaultDiagnosticPortSuspend, which the debugger puts into the
-// environment it builds for it. An environment is inherited, so a child process of the debuggee would be handed the
-// same variable: a managed child would then park on its own diagnostics port, where no debugger is listening, and
-// never exit - which hangs the debuggee itself the moment it waits for it. The debugger takes the variable back out
-// of the debuggee's environment before letting it run, or puts back the value the launch configuration gave it
+// The debugger creates the debuggee suspended and puts nothing into its environment, so a process the debuggee starts
+// is an ordinary one: it runs and exits, and a variable of the launch configuration reaches it as it was given. A
+// runtime held at startup through a variable of the environment would be inherited by a managed child, which would
+// then wait for a debugger of its own and hang the debuggee the moment it waits for that child
 public class ChildProcessTests : BaseDebugTestFixture {
     public ChildProcessTests() : base(nameof(ChildProcessTests)) { }
 
@@ -86,7 +84,7 @@ public class ChildProcessTests : BaseDebugTestFixture {
     [Test]
     public void ConfiguredSuspendVariableReachesTheChildTest() {
         var environment = new JsonObject();
-        environment[ManagedDebugger.DiagnosticPortSuspendVariable] = "0";
+        environment["DOTNET_DefaultDiagnosticPortSuspend"] = "0";
         Launch(properties: new JsonObject { ["env"] = environment });
         ConfigurationDone();
 

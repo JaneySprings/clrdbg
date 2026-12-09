@@ -12,6 +12,7 @@ public class TerminalLauncher : IDisposable {
 
     private readonly NamedPipeServerStream pipeServer;
     private readonly CancellationTokenSource abortSource;
+    private StreamWriter? hostWriter;
     private string? abortReason;
     private bool disposed;
 
@@ -43,6 +44,7 @@ public class TerminalLauncher : IDisposable {
 
         var reader = new StreamReader(pipeServer);
         var writer = new StreamWriter(pipeServer) { AutoFlush = true };
+        hostWriter = writer;
         writer.WriteLine(JsonSerializer.Serialize(new TerminalLaunchRequest() {
             Program = launchRequest.Program,
             Arguments = launchRequest.Arguments,
@@ -58,6 +60,10 @@ public class TerminalLauncher : IDisposable {
         if (response?.ProcessId == null)
             throw new InvalidOperationException(string.Format(Resources.MsgTerminalLaunchFailed, response?.Error));
         return response.ProcessId.Value;
+    }
+    // The host has created the program suspended and lets it run when it is told to
+    public void ResumeProgram() {
+        hostWriter?.WriteLine();
     }
     public void Abort(string reason) {
         if (disposed)

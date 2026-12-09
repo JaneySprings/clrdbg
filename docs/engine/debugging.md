@@ -7,25 +7,25 @@ this page is about what the engine does with them.
 
 ## 1. Starting the debuggee
 
-`LaunchAsync`, `AttachAsync` and `AttachRemote` start the debuggee the moment they are called, so
+`LaunchAsync`, `Attach` and `AttachRemote` start the debuggee the moment they are called, so
 the host calls them once the breakpoints are set: a client sends its breakpoints after the launch
 request and expects them bound from the very first line, which is why the adapter starts the
 debuggee on `configurationDone` rather than on `launch`.
 
-- **Launch** (`LaunchAsync` → `LaunchProcessAsync`): the program is started with `DOTNET_DefaultDiagnosticPortSuspend=1`
-  and redirected output (forwarded through `OnOutput`). The runtime then waits for a diagnostics
-  client, which gives the debugger time to register for its startup: `DbgShimHost.AttachAsync`
-  registers with dbgshim *before* `DiagnosticsClientHelper.ResumeLaunchedRuntimeAsync` lets the runtime go,
-  and the attach itself (`Initialize`, `SetManagedHandler`, `DebugActiveProcess`) runs inside
-  dbgshim's startup callback while the runtime is still parked in its startup handshake. Right before
-  the resume, the suspend variable is taken back out of the debuggee's environment (or reset to the
-  value the launch configuration gave it), so the processes the debuggee starts do not park on it too —
-  see [runtime.md](runtime.md).
-- **Launch in a terminal** (`LaunchInTerminalAsync`): the host starts the program through the
-  `OnTerminalLaunchRequested` event (the adapter's `runInTerminal` reverse request) and reports the
-  pid in `LaunchRequest.ProcessId`; the rest is the launch path above.
-- **Attach** (`AttachAsync` → `AttachToProcessAsync`): the same registration by pid; the resume is
-  attempted and its failure ignored, since a running process has nothing to resume.
+- **Launch** (`LaunchAsync` → `StartProcess`): the program is created suspended through dbgshim
+  (`DebuggeeProcess.Start`), with pipes for its standard streams (forwarded through `OnOutput`).
+  `DbgShimHost.AttachAsync` registers for the startup of its runtime and resumes the program, and
+  `LaunchAsync` returns: the host is answered as soon as the program runs. The attach itself
+  (`Initialize`, `SetManagedHandler`, `DebugActiveProcess`) runs inside dbgshim's startup callback while
+  the runtime is still parked in its startup handshake; `OnProcessStarted` is raised from there. A
+  program that exits without a runtime having started in its process ends the session with a console
+  note and its exit code — see [runtime.md](runtime.md).
+- **Launch in a terminal** (`StartProcessInTerminalAsync`): the host has the program created suspended
+  in the client's terminal through the `OnTerminalLaunchRequested` event (the adapter's `runInTerminal`
+  reverse request) and reports its id in `LaunchRequest.ProcessId` and the way to resume it in
+  `LaunchRequest.Resume`; the rest is the launch path above.
+- **Attach** (`Attach`): the same registration by pid, without a program to resume. It is answered at
+  once too: a target without a runtime yet is attached to when it starts one.
 - **Remote attach** (`AttachRemote`, mobile/maccatalyst): `DbgShimHost.CreateRemote` builds an
   `ICorDebug` whose transport listens or connects per `RemoteAttachInfo`; `onListenerReady` lets
   the host launch the on-device app, and the `ICorDebugProcess` arrives later through the

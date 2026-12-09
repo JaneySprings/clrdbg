@@ -29,6 +29,7 @@ public partial class DebugSession : Session {
         session.OnStopSkipped += TargetStopSkipped;
         session.OnExceptionThrown += TargetExceptionThrown;
         session.OnExited += TargetExited;
+        session.OnDetached += TargetDetached;
         session.OnProcessStarted += TargetProcessStarted;
         session.OnThreadStarted += TargetThreadStarted;
         session.OnThreadExited += TargetThreadStopped;
@@ -133,6 +134,9 @@ public partial class DebugSession : Session {
         }
         Protocol.SendEvent(new TerminatedEvent());
     }
+    private void TargetDetached() {
+        Protocol.SendEvent(new TerminatedEvent());
+    }
     private void TargetThreadStarted(int threadId) {
         Protocol.SendEvent(new ThreadEvent { Reason = ThreadEventReason.Started, ThreadId = threadId });
     }
@@ -170,6 +174,7 @@ public partial class DebugSession : Session {
 
         ArgumentNullException.ThrowIfNull(launchDebugAgent.TerminalLauncher);
         launchRequest.ProcessId = launchDebugAgent.TerminalLauncher.LaunchProgram(launchRequest);
+        launchRequest.Resume = launchDebugAgent.TerminalLauncher.ResumeProgram;
     }
 
     private void ResetHandles() {

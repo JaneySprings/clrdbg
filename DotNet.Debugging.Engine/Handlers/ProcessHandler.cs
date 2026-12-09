@@ -23,9 +23,7 @@ public partial class ManagedDebugger {
     private void HandleProcessExited(ExitProcessCorDebugManagedCallbackEventArgs callbackEvent) {
         DebuggerLoggingService.LogMessage("Process exited");
 
-        int? exitCode = null;
-        if (launchedProcess != null && launchedProcess.WaitForExit(2000))
-            exitCode = launchedProcess.ExitCode;
+        var exitCode = GetExitCode();
         // ExitProcess is the runtime's final callback. Completing the queue fails a request stuck in
         // a func eval the debuggee died under, so it releases the lock instead of waiting forever
         eventQueue.Writer.TryComplete();

@@ -1,8 +1,7 @@
-using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text.Json;
 using DotNet.Debugging.Common.Extensions;
-using DotNet.Debugging.Engine;
+using DotNet.Debugging.Engine.Interop;
 
 namespace DotNet.Debugging.Adapter.Terminal;
 
@@ -22,35 +21,20 @@ public static class TerminalHost {
                 return 1;
 
             try {
-                var process = StartProcess(request);
+                // Created suspended: the debugger registers for the runtime of the program first, then says to let it run
+                var process = DebuggeeProcess.Start(request.Program, request.Arguments, request.WorkingDirectory, request.Environment, redirectStreams: false);
                 writer.WriteLine(JsonSerializer.Serialize(new TerminalLaunchResponse() { ProcessId = process.Id }));
-                process.WaitForExit();
-                return process.ExitCode;
+                if (reader.ReadLine() == null) {
+                    process.Kill();
+                    return 1;
+                }
+                process.Resume?.Invoke();
+                return process.Exited.GetAwaiter().GetResult() ?? 0;
             }
             catch (Exception ex) {
                 writer.WriteLine(JsonSerializer.Serialize(new TerminalLaunchResponse() { Error = ex.Message }));
                 return 1;
             }
         });
-    }
-
-    private static Process StartProcess(TerminalLaunchRequest request) {
-        var startInfo = new ProcessStartInfo() {
-            FileName = request.Program,
-            WorkingDirectory = request.WorkingDirectory ?? Environment.CurrentDirectory,
-            UseShellExecute = false,
-        };
-
-        foreach (var argument in request.Arguments)
-            startInfo.ArgumentList.Add(argument);
-
-        foreach (var (key, value) in request.Environment)
-            startInfo.Environment[key] = value;
-        // Set last: the debugger attaches to this process only once its id has travelled back, so the runtime must
-        // wait for it whatever the user's environment says. The debugger takes the variable back out of the debuggee's
-        // environment before resuming it, so the processes the debuggee starts do not inherit it
-        startInfo.Environment[ManagedDebugger.DiagnosticPortSuspendVariable] = "1";
-
-        return Process.Start(startInfo) ?? throw new InvalidOperationException("The process could not be started");
     }
 }
