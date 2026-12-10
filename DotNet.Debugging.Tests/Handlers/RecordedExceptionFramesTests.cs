@@ -8,11 +8,15 @@ public class RecordedExceptionFramesTests : BaseDebugTestFixture {
 
     protected override string CreateProgramFileContent() {
         return """
-        await Worker.RunAsync(); // marker:await
+        await Worker.RunAsync(Thread.CurrentThread); // marker:await
 
         public static class Worker {
-            public static async Task RunAsync() {
+            public static async Task RunAsync(Thread caller) {
                 await Task.Yield();
+                // Main has to await the task before it fails: only then is Main resumed from this method's completion,
+                // with this frame still live below. Main's thread starts to wait right after it has awaited the task
+                while ((caller.ThreadState & ThreadState.WaitSleepJoin) == 0)
+                    Thread.Sleep(1);
                 Helper.Fail(); // marker:call
             }
         }
