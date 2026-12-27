@@ -55,8 +55,9 @@ behind them are gone once the debuggee runs (`ClearReferences`), and tolerates
 - `ModuleMetadataReader.TryLoad` reads the PE metadata (from disk, or from the debuggee's memory
   for in-memory modules) and the portable PDB — an external `.pdb` next to the assembly whose
   id matches the CodeView entry, or an embedded one.
-- The *user code* heuristic: a module jitted with `CORDEBUG_JIT_DISABLE_OPTIMIZATION` or
-  `CORDEBUG_JIT_ENABLE_ENC` was built by the user. With `JustMyCode`, such modules with symbols get
+- The *user code* heuristic: an assembly the compiler marked `[Debuggable]` with the optimizations disabled
+  was built by the user (`IsBuiltWithoutOptimizations`). The JIT flags of the module do not tell: a host can turn
+  optimizations off for the whole process, as the Unity editor started in Debug mode does. With `JustMyCode`, such modules with symbols get
   `SetJMCStatus(true)` so the stepper never stops elsewhere — except in their methods that opt out:
   those without sequence points (the compiler's `<Main>` bridge over an async `Main`) and those
   marked `[DebuggerNonUserCode]`, `[DebuggerStepThrough]` or `[DebuggerHidden]`, directly or through
@@ -69,6 +70,13 @@ behind them are gone once the debuggee runs (`ClearReferences`), and tolerates
   reports the newly verified breakpoints; a pending `stopAtEntry` places its one-shot breakpoint on
   the entry point's first sequence point (`ModuleMetadataReader.ResolveEntryPoint`: behind the compiler's
   `<Main>` bridge of an async `Main`, in the state machine's `MoveNext`).
+
+`HandleModuleUnloaded` is the counterpart for the `UnloadModule` callback, raised when a collectible
+`AssemblyLoadContext` is gone - a plugin host or an editor (Unity) reloading the user's assemblies:
+the module leaves the module list, `OnModuleUnloaded` reports it, and `BreakpointManager.Unbind` drops
+its bindings, so a breakpoint without any other is `Unbound` until the replacement loads. The runtime
+unloads a context only once nothing references it, so the old and the new copy of an assembly may be
+loaded side by side for a while: breakpoints are bound in both.
 
 ## 4. Breakpoints
 

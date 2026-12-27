@@ -71,7 +71,7 @@ formats only the requested page, and `VariablePage.TotalCount` tells the host ho
 not stop because a function evaluation was running; `OnExceptionThrown(ExceptionStopInfo)` reports the kind
 (`FirstChance`, `UserUnhandled`, `Unhandled`) and type name and leaves the decision to the
 subscriber — it either does nothing (the debuggee stays stopped) or calls `Continue()`.
-`OnModuleLoaded(ModuleInfo)`, `OnBreakpointChanged(Breakpoint)`, `OnThreadStarted/Exited`,
+`OnModuleLoaded/Unloaded(ModuleInfo)`, `OnBreakpointChanged(Breakpoint)`, `OnThreadStarted/Exited`,
 `OnProcessStarted`, `OnExited`, `OnOutput`, `OnLogPoint` and `OnDebugMessage` (what the debuggee logs to
 the debugger: `Debug.WriteLine`, `Trace.WriteLine`, `Debugger.Log`) report what happened. Two events ask the
 host for something: `OnSymbolsRequested(SymbolsRequest)` when a module's PDB is not next to it — the

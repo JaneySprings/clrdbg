@@ -21,6 +21,21 @@ public partial class ManagedDebugger {
             RegisterModule(CreateModule(corModule, modulePath, metadataReader));
         ContinueProcess();
     }
+    // A collectible load context went away: a plugin host or an editor reloads the user's assemblies this way
+    private void HandleModuleUnloaded(UnloadModuleCorDebugManagedCallbackEventArgs callbackEvent) {
+        var module = FindModule(callbackEvent.Module);
+        if (module != null) {
+            DebuggerLoggingService.LogMessage($"Module unloaded: {module.Path}");
+            // Not disposed: an evaluation waiting for the runtime may still read the metadata, the GC frees it afterwards
+            modules.Remove(module.Module);
+            ModulesVersion++;
+
+            OnModuleUnloaded?.Invoke(module);
+            foreach (var breakpoint in breakpointManager.Unbind(module))
+                OnBreakpointChanged?.Invoke(breakpoint);
+        }
+        ContinueProcess();
+    }
     // The runtime forces class load callbacks on for dynamic modules (nothing else gets them, they stay disabled)
     // and rebuilds their metadata ahead of each one: the type the debuggee just defined becomes readable here
     private void HandleClassLoaded(LoadClassCorDebugManagedCallbackEventArgs callbackEvent) {
@@ -32,9 +47,9 @@ public partial class ManagedDebugger {
 
     private ModuleInfo CreateModule(ICorDebugModule corModule, string modulePath, ModuleMetadataReader metadataReader) {
         var moduleName = Path.GetFileName(modulePath);
-        // EnC and disabled optimizations are only enabled for assemblies built by the user, which makes them the user code heuristic
-        var jitFlags = corModule.GetJITCompilerFlags();
-        var isUserCode = jitFlags == CorDebugJITCompilerFlags.CORDEBUG_JIT_DISABLE_OPTIMIZATION || jitFlags == CorDebugJITCompilerFlags.CORDEBUG_JIT_ENABLE_ENC;
+        // Not the JIT flags of the module: a host can turn optimizations off for the whole process (the Unity editor
+        // started in Debug mode), which would make the core library user code too
+        var isUserCode = metadataReader.IsBuiltWithoutOptimizations();
         // Under Just My Code only user assemblies get their symbols searched, without it every module does
         if (!metadataReader.HasSymbols && (isUserCode || !JustMyCode))
             TryLoadExternalSymbols(metadataReader, modulePath);

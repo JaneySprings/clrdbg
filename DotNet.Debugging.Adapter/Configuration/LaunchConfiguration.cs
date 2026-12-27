@@ -95,7 +95,7 @@ public class LaunchConfiguration : BaseConfiguration {
     }
 
     private void OverrideFromLaunchSettings(string launchSettingsPath, string? profileName) {
-        var settings = SafeExtensions.Invoke(() => JsonSerializer.Deserialize<LaunchSettings>(File.OpenRead(launchSettingsPath), ProtocolSerializer.Options));
+        var settings = SafeExtensions.Invoke(() => JsonSerializer.Deserialize<LaunchSettings>(File.ReadAllText(launchSettingsPath), ProtocolSerializer.Options));
         if (settings?.Profiles == null)
             return;
 

@@ -36,6 +36,9 @@ public static class Resources {
     public const string MsgExceptionUserUnhandled = "An exception of type '{0}' occurred in {1} but was not handled in user code";
     public const string MsgExceptionInner = "\nInner exception: {0}: {1}";
 
+    public const string MsgUnityEditorNotFound = "Unity Editor instance not found: '{0}' does not exist. Make sure the project is opened in the Unity Editor.";
+    public const string MsgInvalidUnityEditorInstance = "Unable to read the Unity Editor instance from '{0}'. Reopen the project in the Unity Editor to recreate this file.";
+
     public const string MsgMissingAssets = "Missing required property: 'assets'.";
     public const string MsgMissingCoreclrHost = "The remote CoreCLR debugging host was not found: 'remoteCoreclrHost' must point to the directory of its libraries.";
     public const string MsgMissingCoreclrTarget = "The remote CoreCLR debugging target was not found: 'remoteCoreclrTarget' must point to the directory of its libraries.";

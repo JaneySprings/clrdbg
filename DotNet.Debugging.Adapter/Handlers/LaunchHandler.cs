@@ -18,9 +18,9 @@ public partial class DebugSession {
             if (configuration.Logging.EngineLogging)
                 DebuggerLoggingService.OnEngineMessage += OnDebugDataReceived;
 
+            debugAgent = configuration.CreateDebugAgent(this);
             sourceLinkResolver = new SourceLinkResolver(configuration.SourceLinkOptions);
             symbolsResolver = new SymbolsResolver(configuration.SymbolOptions);
-            debugAgent = configuration.CreateDebugAgent(this);
 
             if (configuration.Console != ConsoleType.InternalConsole && debugAgent is LaunchDebugAgent launchDebugAgent) {
                 var request = launchDebugAgent.CreateRunInTerminalRequest(configuration.Console);

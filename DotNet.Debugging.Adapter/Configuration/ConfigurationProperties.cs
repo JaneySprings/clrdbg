@@ -12,7 +12,6 @@ public enum DebugTarget {
 public class LaunchSettings {
     [JsonPropertyName("profiles")] public Dictionary<string, LaunchProfile?>? Profiles { get; set; }
 }
-
 public class LaunchProfile {
     [JsonPropertyName("commandName")] public string? CommandName { get; set; }
     [JsonPropertyName("applicationUrl")] public string? ApplicationUrl { get; set; }
@@ -23,6 +22,13 @@ public class LaunchProfile {
     [JsonPropertyName("launchBrowser")] public bool LaunchBrowser { get; set; }
 
     [JsonIgnore] internal string? Id { get; set; }
+}
+
+public class UnityEditorInstance {
+    [JsonPropertyName("process_id")] public int ProcessId { get; set; }
+    [JsonPropertyName("version")] public string? Version { get; set; } = "Unknown";
+    [JsonPropertyName("app_path")] public string? AppPath { get; set; }
+    [JsonPropertyName("app_contents_path")] public string? AppContentsPath { get; set; }
 }
 
 public class CoreClrMobileDebuggerOptions {
@@ -37,6 +43,12 @@ public class CoreClrMobileDebuggerOptions {
     [JsonPropertyName("uninstallApp")] public bool UninstallApp { get; set; }
 
     [JsonIgnore] public bool IsServer => Platform == DebugTarget.Maccatalyst || (Platform == DebugTarget.IOS && !IsDevice);
+}
+public class UnityDebuggerOptions {
+    [JsonPropertyName("editorInstancePath")] public string? EditorInstancePath { get; set; }
+    // Mobile options
+
+    [JsonIgnore] public UnityEditorInstance? EditorInstance { get; set; }
 }
 
 public class SourceLinkOptions {

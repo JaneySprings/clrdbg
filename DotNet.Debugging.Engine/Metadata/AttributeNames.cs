@@ -1,6 +1,7 @@
 namespace DotNet.Debugging.Engine.Metadata;
 
 internal static class AttributeNames {
+    public const string Debuggable = "System.Diagnostics.DebuggableAttribute";
     public const string DebuggerNonUserCode = "System.Diagnostics.DebuggerNonUserCodeAttribute";
     public const string DebuggerStepThrough = "System.Diagnostics.DebuggerStepThroughAttribute";
     public const string DebuggerHidden = "System.Diagnostics.DebuggerHiddenAttribute";

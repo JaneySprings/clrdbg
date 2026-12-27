@@ -15,7 +15,8 @@ runtime's own importer hands out (`IMetaDataTables2.GetMetaDataStorage()`). A dy
 image and gains metadata with every type defined in it, so its reader is rebuilt on every `LoadClass`
 callback (`RefreshDynamicModule`, after `ResetMetaDataInterfaces` so the importer sees the new
 metadata), and a module that had nothing to read when it loaded is registered at its first class load.
-`System.Reflection.Metadata`'s `PEReader` prefetches the whole image, so the file is not kept open.
+The PE image and the PDB are both read whole, so no file is kept open and the project can be rebuilt
+during the session.
 
 Symbols are looked for in the PE's debug directory:
 
@@ -33,14 +34,15 @@ cannot bind to it, and the stepper does not stop in it with `JustMyCode`.
 | Member | Source |
 |---|---|
 | `Path`, `Name` | `ICorDebugModule.GetName`. |
-| `IsUserCode` | The JIT flags: `CORDEBUG_JIT_DISABLE_OPTIMIZATION` or `CORDEBUG_JIT_ENABLE_ENC` mean the assembly was built for debugging by the user — the Just My Code heuristic. User modules with symbols get `SetJMCStatus(true)` when `JustMyCode` is on, with the methods that opt out (no sequence points, or `[DebuggerNonUserCode]`/`[DebuggerStepThrough]`/`[DebuggerHidden]` on them or their type) set back per method. |
+| `IsUserCode` | `IsBuiltWithoutOptimizations`: `[Debuggable]` with the optimizations disabled means the assembly was built for debugging by the user — the Just My Code heuristic. User modules with symbols get `SetJMCStatus(true)` when `JustMyCode` is on, with the methods that opt out (no sequence points, or `[DebuggerNonUserCode]`/`[DebuggerStepThrough]`/`[DebuggerHidden]` on them or their type) set back per method. |
 | `Version` | The file version (`FileVersionInfo`), falling back to the assembly version from metadata. |
 | `HasSymbols`, `SymbolFilePath` | From the reader. |
 | `IsDynamic` | `ICorDebugModule.IsDynamic`: a module the debuggee emitted at run time — no file, no image, no base address. |
 | `Module`, `MetadataReader`, `Id` (internal) | The `ICorDebugModule` and the reader behind the info. Modules are looked up (`GetModule`/`FindModule`) by the `ICorDebugModule` object itself — the COM wrappers are one per runtime object for as long as they are held, and a base address could not serve as the key, a dynamic module has none. `Id` is a session-unique number for caches keyed by module. |
 
-Loading a module increments `ManagedDebugger.ModulesVersion`; the expression compiler's caches are
-keyed by it, as a new module changes what an expression may bind to.
+Loading or unloading a module increments `ManagedDebugger.ModulesVersion`; the expression compiler's caches are
+keyed by it, as that changes what an expression may bind to. Of several loaded
+copies of an assembly an expression binds to the frame's own one, then to the newest.
 
 ## What the reader answers
 
@@ -50,6 +52,7 @@ keyed by it, as a new module changes what an expression may bind to.
 | `ResolveBreakpoint(filePath, line, column, sourceFileMapper, requireExactSource, out status)` | The document (exact path through the source file map, then file name — see below) and `SequencePointResolver`'s choice among its methods' sequence points; `status` explains a null (`Unbound`: no document, `SourceMismatch`: content differs, `NoCode`: nothing at the line) — see [breakpoints.md](breakpoints.md). | Breakpoint binding, `SetNextStatement`. |
 | `ResolveMethodEntry(methodToken)` | The method's first non-hidden sequence point. | Function breakpoints, `stopAtEntry`. |
 | `GetEntryPointToken()` | `CorHeader.EntryPointTokenOrRelativeVirtualAddress` when it is a MethodDef and not a native entry point. | `stopAtEntry`. |
+| `IsBuiltWithoutOptimizations()` | The assembly's `[Debuggable]` attribute, in either of its constructor forms. | `ModuleInfo.IsUserCode`. |
 | `GetMethodsWithoutSequencePoints()`, `GetMethodsMarkedNonUserCode()` | The methods Just My Code marks non-user per method: those the PDB has no sequence points for, and those `[DebuggerNonUserCode]`, `[DebuggerStepThrough]` or `[DebuggerHidden]` applies to, directly or through their type (the PE custom attribute table, attribute types resolved by `GetAttributeTypeName`). | Module load under `JustMyCode`. |
 | `GetLocalVariableNames(methodToken, ilOffset)` | The names of the locals in the scopes containing the offset, by slot; `DebuggerHidden` and unnamed locals are absent. | Locals, assignments. |
 | `TryGetStepRange(methodToken, ilOffset)` | The offsets of the sequence point at/before the IP and of the next one. | Statement-wide step ranges. |

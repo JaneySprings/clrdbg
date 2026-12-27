@@ -15,9 +15,9 @@ public partial class DebugSession {
             if (configuration.Logging.EngineLogging)
                 DebuggerLoggingService.OnEngineMessage += OnDebugDataReceived;
 
+            debugAgent = configuration.CreateDebugAgent(this);
             sourceLinkResolver = new SourceLinkResolver(configuration.SourceLinkOptions);
             symbolsResolver = new SymbolsResolver(configuration.SymbolOptions);
-            debugAgent = configuration.CreateDebugAgent(this);
 
             if (debugAgent is PipeTransportDebugAgent pipeTransportAgent)
                 pipeTransportAgent.SetConfigurationArguments(arguments);

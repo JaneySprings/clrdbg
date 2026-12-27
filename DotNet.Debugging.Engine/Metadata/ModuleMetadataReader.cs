@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
@@ -100,6 +101,25 @@ internal sealed class ModuleMetadataReader : IDisposable {
         catch {
             return null;
         }
+    }
+    // Whether the compiler marked the assembly [Debuggable] with the optimizations disabled, as a Debug build does
+    public bool IsBuiltWithoutOptimizations() {
+        var reader = PeMetadataReader;
+        if (!reader.IsAssembly)
+            return false;
+        foreach (var handle in reader.GetAssemblyDefinition().GetCustomAttributes()) {
+            var attribute = reader.GetCustomAttribute(handle);
+            if (reader.GetAttributeTypeName(attribute) != AttributeNames.Debuggable)
+                continue;
+            // A prolog, then the arguments: 'DebuggingModes' or the 'isJITTrackingEnabled, isJITOptimizerDisabled' pair
+            var value = reader.GetBlobReader(attribute.Value);
+            value.ReadUInt16();
+            if (value.RemainingBytes >= sizeof(int) + sizeof(ushort))
+                return ((DebuggableAttribute.DebuggingModes)value.ReadInt32()).HasFlag(DebuggableAttribute.DebuggingModes.DisableOptimizations);
+            value.ReadBoolean();
+            return value.ReadBoolean();
+        }
+        return false;
     }
     // The managed entry point (MethodDef token) of the assembly, null when it has none (libraries, native entry points)
     public int? GetEntryPointToken() {
@@ -556,7 +576,8 @@ internal sealed class ModuleMetadataReader : IDisposable {
                 return false;
 
             var codeViewData = peReader.ReadCodeViewDebugDirectoryData(codeViewEntry);
-            provider = MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(pdbPath));
+            // Read whole and closed: the user rebuilds the project while the session goes on
+            provider = MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(pdbPath), MetadataStreamOptions.PrefetchMetadata);
             var reader = provider.GetMetadataReader();
             var pdbId = new BlobContentId(reader.DebugMetadataHeader!.Id);
             var expectedId = new BlobContentId(codeViewData.Guid, codeViewEntry.Stamp);

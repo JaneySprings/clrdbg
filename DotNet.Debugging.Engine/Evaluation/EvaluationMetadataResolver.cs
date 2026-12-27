@@ -620,7 +620,7 @@ internal class EvaluationMetadataResolver {
     // Resolves an assembly reference of the evaluation assembly to the loaded modules, preferring the module the
     // evaluation was compiled against. When several modules share the same assembly identity (the same assembly
     // in several AssemblyLoadContexts) that one is the instance the user is debugging and the one Roslyn bound
-    // the expression against (see ExpressionCompiler.GetMetadataBlocks)
+    // the expression against, the newest one stands in for it (see ExpressionCompiler.GetMetadata)
     private List<ModuleInfo> FindModules(AssemblyReferenceHandle assemblyReference) {
         var reference = evaluationReader.GetAssemblyReference(assemblyReference);
         var name = evaluationReader.GetString(reference.Name);
@@ -633,15 +633,13 @@ internal class EvaluationMetadataResolver {
             if (!reader.IsAssembly)
                 continue;
             var assembly = reader.GetAssemblyDefinition();
-            if (reader.GetString(assembly.Name) != name || !reader.MatchesAssemblyIdentity(assembly, reference.Version, culture, publicKeyOrToken))
-                continue;
-            if (module == preferredModule)
-                matches.Insert(0, module);
-            else
+            if (reader.GetString(assembly.Name) == name && reader.MatchesAssemblyIdentity(assembly, reference.Version, culture, publicKeyOrToken))
                 matches.Add(module);
         }
         // The referenced identity matches no loaded module (a binding redirect or a version mismatch), fall back to the simple name
-        return matches.Count > 0 ? matches : FindModules(name);
+        if (matches.Count == 0)
+            return FindModules(name);
+        return matches.OrderByDescending(it => it == preferredModule).ThenByDescending(it => it.Id).ToList();
     }
     private List<ModuleInfo> FindModules(string? assemblyName) {
         var matches = new List<ModuleInfo>();

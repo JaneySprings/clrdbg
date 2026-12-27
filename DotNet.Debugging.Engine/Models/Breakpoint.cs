@@ -16,9 +16,9 @@ public class Breakpoint {
     // Details of a 'BreakpointStatus.Error'
     public string? Error { get; internal set; }
     public int HitCount { get; internal set; }
-    // Where the breakpoint is bound (a function breakpoint, a file compiled into several modules: its first binding),
-    // with the document's Source Link
-    public SourceLocation? Location { get; internal set; }
+    // Where the breakpoint is bound, with the document's Source Link: of several bindings the first one whose document
+    // was matched by path, else the first one
+    public SourceLocation? Location => (Bindings.Find(it => it.MatchKind == DocumentMatchKind.Path) ?? Bindings.FirstOrDefault())?.Location;
 
     public bool Verified => Status == BreakpointStatus.Bound;
     public bool IsFunctionBreakpoint => FunctionName != null;
@@ -27,8 +27,6 @@ public class Breakpoint {
 
     // One per module compiling the file for a source breakpoint, one per matching method for a function breakpoint
     internal List<BreakpointBinding> Bindings { get; }
-    // How the document of 'Location' was matched: the one matched by path is reported once a module has it
-    internal DocumentMatchKind MatchKind { get; set; }
 
     public Breakpoint(int id, string filePath, BreakpointRequest request) {
         Id = id;

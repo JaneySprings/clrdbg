@@ -97,7 +97,8 @@ internal class ExpressionCompiler {
     // of a dynamic module is replaced as the module grows). When several loaded modules share an assembly identity
     // (the same assembly in several AssemblyLoadContexts) only one per identity is kept so Roslyn binds types
     // against a single instance - the module the evaluation binds against is preferred, as the tokens emitted
-    // into the evaluation assembly must match the instance the user is debugging
+    // into the evaluation assembly must match the instance the user is debugging, then the newest one: a reloaded
+    // assembly stays next to its replacement until the runtime collects it
     private EvaluationMetadata GetMetadata(ModuleInfo preferredModule) {
         if (metadataCache.TryGetValue(preferredModule, out var cached))
             return cached;
@@ -129,7 +130,7 @@ internal class ExpressionCompiler {
 
         var result = new List<ModuleInfo>(modulesByIdentity.Count);
         foreach (var modules in modulesByIdentity.Values)
-            result.Add(modules.FirstOrDefault(it => it == preferredModule) ?? modules[0]);
+            result.Add(modules.FirstOrDefault(it => it == preferredModule) ?? modules.MaxBy(it => it.Id)!);
         return result;
     }
     private static string GetAssemblyIdentity(ModuleInfo moduleInfo) {

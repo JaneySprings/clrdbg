@@ -1,4 +1,5 @@
 using DotNet.Debugging.CorApi;
+using DotNet.Debugging.Engine.Enums;
 
 namespace DotNet.Debugging.Engine.Models;
 
@@ -8,12 +9,16 @@ internal class BreakpointBinding {
     public ICorDebugModule Module { get; }
     public int MethodToken { get; }
     public int ILOffset { get; }
+    public SourceLocation Location { get; }
+    public DocumentMatchKind MatchKind { get; }
 
-    public BreakpointBinding(ICorDebugFunctionBreakpoint corBreakpoint, ICorDebugModule module, int methodToken, int ilOffset) {
+    public BreakpointBinding(ICorDebugFunctionBreakpoint corBreakpoint, ICorDebugModule module, ResolvedBreakpoint resolved) {
         CorBreakpoint = corBreakpoint;
         Module = module;
-        MethodToken = methodToken;
-        ILOffset = ilOffset;
+        MethodToken = resolved.MethodToken;
+        ILOffset = resolved.ILOffset;
+        Location = resolved.Location;
+        MatchKind = resolved.MatchKind;
     }
 
     public bool IsAt(ICorDebugModule module, int methodToken, int ilOffset) {

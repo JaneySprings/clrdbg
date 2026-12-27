@@ -77,6 +77,21 @@ internal class BreakpointManager {
         }
         return changed;
     }
+    // Drops the bindings in an unloaded module, whose runtime breakpoints went with it, and returns the breakpoints
+    // whose reported state changed
+    public List<Breakpoint> Unbind(ModuleInfo module) {
+        var changed = new List<Breakpoint>();
+        foreach (var breakpoint in breakpoints.Values) {
+            var locationBefore = breakpoint.Location;
+            if (breakpoint.Bindings.RemoveAll(it => it.Module == module.Module) == 0)
+                continue;
+            if (breakpoint.Bindings.Count == 0)
+                breakpoint.SetStatus(BreakpointStatus.Unbound);
+            if (breakpoint.Location != locationBefore)
+                changed.Add(breakpoint);
+        }
+        return changed;
+    }
     public void Clear() {
         foreach (var breakpoint in breakpoints.Values)
             Deactivate(breakpoint);
@@ -103,11 +118,6 @@ internal class BreakpointManager {
                     continue;
                 }
                 breakpoint.Bindings.Add(CreateBinding(module.Module, resolved));
-                // The breakpoint reports the document matched by path when a module has one, the first binding until then
-                if (breakpoint.Location == null || (resolved.MatchKind == DocumentMatchKind.Path && breakpoint.MatchKind != DocumentMatchKind.Path)) {
-                    breakpoint.Location = resolved.Location;
-                    breakpoint.MatchKind = resolved.MatchKind;
-                }
                 breakpoint.SetStatus(BreakpointStatus.Bound);
                 DebuggerLoggingService.LogMessage($"Breakpoint {breakpoint.Id} bound at {resolved.Location.FilePath}:{breakpoint.Line} -> IL offset {resolved.ILOffset} in method 0x{resolved.MethodToken:X} of {module.Name}");
             }
@@ -145,7 +155,6 @@ internal class BreakpointManager {
                 if (breakpoint.Bindings.Any(it => it.Module == module.Module && it.MethodToken == resolved.MethodToken))
                     continue;
                 breakpoint.Bindings.Add(CreateBinding(module.Module, resolved));
-                breakpoint.Location ??= resolved.Location;
                 breakpoint.SetStatus(BreakpointStatus.Bound);
             }
         }
@@ -165,7 +174,7 @@ internal class BreakpointManager {
             corBreakpoint = module.GetFunctionFromToken(resolved.MethodToken).GetILCode().CreateBreakpoint(resolved.ILOffset);
             corBreakpoint.Activate(true);
         }
-        return new BreakpointBinding(corBreakpoint, module, resolved.MethodToken, resolved.ILOffset);
+        return new BreakpointBinding(corBreakpoint, module, resolved);
     }
     // A runtime breakpoint another breakpoint still shares stays active; a process that is gone has nothing left to deactivate
     private void Deactivate(Breakpoint breakpoint) {

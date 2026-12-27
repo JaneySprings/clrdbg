@@ -94,6 +94,7 @@ public partial class ManagedDebugger {
     public event Action<int>? OnThreadStarted;
     public event Action<int>? OnThreadExited;
     public event Action<ModuleInfo>? OnModuleLoaded;
+    public event Action<ModuleInfo>? OnModuleUnloaded;
     // A module without symbols next to it: the subscriber may locate the PDB and set 'SymbolFilePath'
     public event Action<SymbolsRequest>? OnSymbolsRequested;
     // A launch with a terminal console: the subscriber starts the debuggee in the client's terminal and sets 'ProcessId'
@@ -524,6 +525,9 @@ public partial class ManagedDebugger {
                     break;
                 case LoadModuleCorDebugManagedCallbackEventArgs moduleLoaded:
                     HandleModuleLoaded(moduleLoaded);
+                    break;
+                case UnloadModuleCorDebugManagedCallbackEventArgs moduleUnloaded:
+                    HandleModuleUnloaded(moduleUnloaded);
                     break;
                 case LoadClassCorDebugManagedCallbackEventArgs classLoaded:
                     HandleClassLoaded(classLoaded);

@@ -34,6 +34,7 @@ public partial class DebugSession : Session {
         session.OnThreadStarted += TargetThreadStarted;
         session.OnThreadExited += TargetThreadStopped;
         session.OnModuleLoaded += AssemblyLoaded;
+        session.OnModuleUnloaded += AssemblyUnloaded;
         session.OnSymbolsRequested += SymbolsRequested;
         session.OnOutput += TargetOutput;
         session.OnLogPoint += TargetLogPoint;
@@ -153,6 +154,9 @@ public partial class DebugSession : Session {
         if (debugAgent.Configuration.Logging.ModuleLoad)
             OnDebugDataReceived(module.ToLoadedAssemblyMessage(debugAgent.Configuration.GetApplicationName(), session.ProcessId, justMyCode));
         Protocol.SendEvent(new ModuleEvent { Reason = ModuleEventReason.New, Module = module.ToModule(justMyCode) });
+    }
+    private void AssemblyUnloaded(ModuleInfo module) {
+        Protocol.SendEvent(new ModuleEvent { Reason = ModuleEventReason.Removed, Module = module.ToModule(debugAgent.Configuration.JustMyCode) });
     }
     private void BreakpointStatusChanged(Breakpoint breakpoint) {
         Protocol.SendEvent(new BreakpointEvent { Reason = BreakpointEventReason.Changed, Breakpoint = breakpoint.ToBreakpoint(sourceLinkResolver, session) });
