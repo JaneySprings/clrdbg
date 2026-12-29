@@ -1,7 +1,8 @@
 // The profiler stub the runtime loads: an IClassFactory handing out an ICorProfilerCallback2 that does nothing. It
-// profiles nothing, sets no event mask and answers every profiler callback with S_OK; its Initialize only starts the
-// agent thread, before any managed code runs. The runtime reads CORECLR_ENABLE_PROFILING, CORECLR_PROFILER (any GUID
-// will do, the factory ignores it) and CORECLR_PROFILER_PATH in ProfilingAPIUtility::AttemptLoadProfilerForStartup
+// profiles nothing, sets no event mask and answers every profiler callback with S_OK; its Initialize starts the
+// agent thread and holds the runtime's startup until the debugger is attached, before any managed code runs. The
+// runtime reads CORECLR_ENABLE_PROFILING, CORECLR_PROFILER (any GUID will do, the factory ignores it) and
+// CORECLR_PROFILER_PATH in ProfilingAPIUtility::AttemptLoadProfilerForStartup
 // and LoadProfiler (src/coreclr/vm/profilinghelper.cpp), then EEToProfInterfaceImpl::CreateProfiler
 // (src/coreclr/vm/eetoprofinterfaceimpl.cpp) calls the library's DllGetClassObject and the factory's CreateInstance.
 // EEStartupHelper (src/coreclr/vm/ceemain.cpp) runs InitializeDebugger before InitializeProfiling, which is why the
@@ -18,6 +19,7 @@
 static HRESULT ProfilerInitialize(void* self, void* profilerInfo) {
     Log("profiler Initialize: the runtime loaded the agent; starting the agent thread");
     StartAgentThread();
+    HoldStartup();
     return S_OK;
 }
 // https://learn.microsoft.com/dotnet/framework/unmanaged-api/profiling/icorprofilercallback-shutdown-method

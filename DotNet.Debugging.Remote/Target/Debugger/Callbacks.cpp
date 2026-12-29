@@ -1,4 +1,5 @@
 #include <mutex>
+#include "Agent.h"
 #include "Debugger/Callbacks.h"
 #include "Debugger/Handles.h"
 #include "Log.h"
@@ -126,6 +127,8 @@ static HRESULT OnCreateProcess(void* self, void* process) {
         debuggedProcess = process;
         attachHost = CurrentHost();
     }
+    // The process is stopped from here on: the startup thread can go on, managed code waits for the debugger's Continue
+    ReleaseStartup();
     ByteWriter body;
     if (!BeginCallback(body, CallbackId_CreateProcess, "CreateProcess", process))
         return S_OK;

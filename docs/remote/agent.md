@@ -23,7 +23,8 @@ The runtime loads the library through its profiler hook (`CORECLR_ENABLE_PROFILI
 why the agent finds a debugger transport to attach to. `DllGetClassObject` hands out a class factory whose
 `CreateInstance` yields an `ICorProfilerCallback2` with the interface's 110 slots; every slot but `Initialize` answers
 `S_OK` and does nothing, no event mask is set, so no other profiler callback ever fires. `Initialize` starts the agent
-thread (a detached pthread) and returns. The library is not a profiler and profiles nothing.
+thread (a detached pthread) and holds the runtime's startup until the debugger is attached (below). The library is not
+a profiler and profiles nothing.
 
 ## Creating the debugger (`Agent.cpp`, `CreateDebugger`)
 
@@ -59,7 +60,18 @@ the next host, forever. The hosts are numbered as they connect, which tells one 
 does not, a closed one's goes to the next connection. A write to the host that fails shuts the socket down and
 forgets the host; the socket itself is closed by the agent thread alone, once its read has ended.
 
-The threads of the library never enter the runtime: the profiler callback thread starts a pthread and returns, the
+## Holding the startup (`HoldStartup`, `ReleaseStartup`)
+
+The thread that starts the runtime waits in `Initialize` while the agent thread attaches, so a breakpoint in the app's
+first managed method is hit. The `CreateProcess` callback lets it go, not the return of `DebugActiveProcess`: that call
+only queues the attach, and the first callback is what tells that the runtime has stopped. From then on the startup
+runs native code only, until the debugger continues the process. A failed attach lets it go at once.
+
+The hold lasts 5 seconds at most, because the platforms end an app that is slow to start: iOS after about 20 seconds,
+Android when the content provider that starts the runtime takes 10. After that the app starts undebugged, and the agent
+goes on waiting for its host as before; code that ran meanwhile has passed its breakpoints.
+
+The threads of the library never enter the runtime: the profiler callback thread starts a pthread and waits, the
 agent thread and the debugger's event thread run native code only, so the debugger's suspension never catches them.
 
 ## Handles (`Handles.cpp`)

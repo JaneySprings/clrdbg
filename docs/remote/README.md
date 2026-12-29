@@ -30,7 +30,8 @@ CorApi definitions, encodes each call and decodes the results, most of it writte
    dbgshim's `RegisterForRuntimeStartupRemotePort`, which calls the library's `CreateRemoteCordbObject` export with the
    address, the port, the role and the assemblies path, and gets the `ICorDebug` back.
 2. The runtime loads the device library through its profiler hook before any managed code runs. The library is not a
-   profiler: its `Initialize` starts one thread and returns.
+   profiler: its `Initialize` starts one thread and holds the runtime's startup, for 5 seconds at most, until that
+   thread has attached.
 3. That thread creates the `ICorDebug`, reaches the debugger (it connects out to a listening host, or listens for one,
    as `_ISSERVER` says) and attaches to its own process with `DebugActiveProcess`. The callbacks of the attach follow:
    `CreateProcess`, `CreateAppDomain`, a `LoadAssembly` and `LoadModule` pair per assembly, `CreateThread` per thread.
@@ -127,8 +128,9 @@ folder listed in `symbolOptions.searchPaths`.
 
 ## A host that comes late, or second
 
-The device library waits 30 seconds for the host before it attaches; without one it attaches anyway and the app runs
-undebugged, with the attach callbacks continued on the spot. An app that listens keeps listening: a host that connects
+The runtime's startup is held for up to 5 seconds: a host that connects within them debugs the app from its
+first managed method, a later one misses what ran before. The device library waits 30 seconds for the host before it
+attaches; without one it attaches anyway and the app runs undebugged, with the attach callbacks continued on the spot. An app that listens keeps listening: a host that connects
 afterwards, or after an earlier host disconnected, learns from `Hello` that the attach callbacks are not coming and
 rebuilds them from the process: it stops the process, hands the engine `CreateProcess`, the app domain, every assembly
 with its modules and every thread, waiting after each for the engine's `Continue` (which it holds rather than forwards),
