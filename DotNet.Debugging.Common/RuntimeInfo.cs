@@ -20,6 +20,8 @@ public static class RuntimeInfo {
         ? Environment.GetEnvironmentVariable("ProgramFiles(x86)")!
         : throw new PlatformNotSupportedException();
 
+    public static bool IsMuxerHost => Path.GetFileNameWithoutExtension(Environment.ProcessPath)?.Equals("dotnet", StringComparison.OrdinalIgnoreCase) == true;
+
     public static int GetFreePort() {
         TcpListener? listener = null;
         try {

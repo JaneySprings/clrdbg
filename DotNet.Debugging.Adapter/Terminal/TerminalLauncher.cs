@@ -1,5 +1,6 @@
 using System.IO.Pipes;
 using System.Text.Json;
+using DotNet.Debugging.Common;
 using DotNet.Debugging.Engine.Enums;
 using DotNet.Debugging.Engine.Models;
 using DotNet.Debugging.Protocol.Models;
@@ -28,7 +29,7 @@ public class TerminalLauncher : IDisposable {
     public RunInTerminalArguments CreateRunInTerminalRequest(ConsoleType console, string title) {
         var executablePath = Environment.ProcessPath ?? throw new InvalidOperationException("The path of the debugger executable could not be determined");
         var arguments = new List<string>() { executablePath };
-        if (Path.GetFileNameWithoutExtension(executablePath).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+        if (RuntimeInfo.IsMuxerHost)
             arguments.Add(typeof(TerminalLauncher).Assembly.Location);
 
         arguments.Add($"{Program.ConnectionOption}{ConnectionPath}");

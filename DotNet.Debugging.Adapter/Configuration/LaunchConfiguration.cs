@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DotNet.Debugging.Common;
 using DotNet.Debugging.Common.Extensions;
 using DotNet.Debugging.Engine.Enums;
 using DotNet.Debugging.Engine.Models;
@@ -88,7 +89,7 @@ public class LaunchConfiguration : BaseConfiguration {
 
         if (Path.GetExtension(Program).Equals(".dll", StringComparison.OrdinalIgnoreCase)) {
             Arguments.Insert(0, Program);
-            info.Program = "dotnet";
+            info.Program = RuntimeInfo.IsMuxerHost ? Environment.ProcessPath! : "dotnet";
         }
 
         return info;
